@@ -20,7 +20,7 @@ For each candidate trade: buy station + price + supply, sell station + price + d
 | Surface stations | excluded | out of scope (planetary ports/outposts/settlements) |
 | Fleet carriers | excluded | |
 | Region | "the bubble" only | Colonia out of scope |
-| Radius | 500 ly | from carrier system |
+| Radius | 500 ly, configurable, no cap | max distance **buy system → sell system** (carrier location is irrelevant; 500 ly is just one carrier jump, multi-jump is fine) |
 | Data age | 3 days | |
 
 **API-call budget goal:** minimal, polite use. Ideal flow is "find the best X stations per commodity by price, then pair them", not per-station lookups.
@@ -35,7 +35,7 @@ For each candidate trade: buy station + price + supply, sell station + price + d
   * `GET /v2/system/name/{system}/commodity/name/{commodity}/nearby/imports` – places to **sell** (highest price first, up to 1000).
   * Params: `maxDistance` (ly, **default 100, max 500**), `minVolume`, `maxPrice`/`minPrice`, `fleetCarriers` (true/false/null), `maxDaysAgo` (default 30).
 * **Fit with requirements**
-  * Default radius 500 ly == the API's maximum `maxDistance`. A radius above 500 is not possible with this API.
+  * The 500 ly `maxDistance` cap and single reference system matter less now: radius applies buy→sell, so it is computed client-side from coordinates. Ardent's `nearby` endpoints could not search the whole 2,000 ly bubble in one call, which makes **Spansh the better primary source**.
   * `fleetCarriers=false` excludes other players' carrier markets (unreliable/short-lived) – recommended default.
   * `maxDaysAgo` gives a native freshness control (recommend default 2–3 days, user-configurable).
 * **Limitations**
@@ -52,7 +52,7 @@ What the schemas confirm (from `model.openapi.json`, `SearchStation`):
 * Other endpoints: `GET /{kind}/searchable_fields` and `/{kind}/sortable_fields` (self-describing filter/sort list for `systems`, `stations`, `bodies`), `GET /station/{marketId}`, `GET /nearest`, `POST /trade/route|loops|enroute` (async job + `GET /results/{job}`).
 * The station search itself (`POST https://spansh.co.uk/api/stations/search`, used by the Spansh website) takes a JSON body with filters, sort, page size and a reference system (shape from memory of the website, **to be confirmed**): e.g. filter `market` by commodity name with `supply`/`demand` min, `has_large_pad`, `is_planetary=false`, `type` excluded, `distance` from a reference system; sort by a commodity's `buy_price` ascending / `sell_price` descending; `size` up to ~hundreds per page.
 * **Fit with requirements – this is a strong match:** supply/demand minimum, pad, surface exclusion, carrier exclusion (via `type`), radius, and best-price ordering can all be **server-side filters in one query per commodity side**, returning only the top X stations (with coordinates and market-updated time). That is exactly the "search then pick best X" flow wanted.
-* **Bubble filter:** neither source has an explicit "bubble" flag. Use distance from Sol (e.g. ≤ ~1,000 ly or a coordinate box, user-fixed constant) – Colonia is ~22,000 ly away. Spansh's `system_region` could also be used.
+* **Bubble filter (decided):** within 2,000 ly of Sol (Colonia is ~22,000 ly away). Applied as a distance-from-Sol / coordinate filter in the Spansh query (or client-side).
 * **Limitations / unknowns:** no documented rate limits (be polite: cache, a few queries); maintained by one volunteer; stations only appear with the commodity filter style the site supports; prices are per-station snapshots from EDDN, same freshness class as Ardent (check `market_updated_at`); CORS unknown; dumps (GB-sized) not suitable for a phone.
 
 ### 1.4 Alternatives considered
@@ -69,7 +69,7 @@ What the schemas confirm (from `model.openapi.json`, `SearchStation`):
 
 **Decision (pending spike):** multiple public sources behind a `MarketDataProvider` interface. Proposed pipeline per refresh:
 1. (Optional, daily) Ardent `/v2/commodities` → shortlist of ~15–25 commodities with the widest price spread.
-2. Per shortlisted commodity, 2 Spansh station searches (best X sources by lowest `buy_price` with supply ≥ min; best X buyers by highest `sell_price` with demand ≥ min), all with the pad / non-planetary / non-carrier / bubble / radius filters server-side.
+2. Per shortlisted commodity, 2 Spansh station searches (best X sources by lowest `buy_price` with supply ≥ min; best X buyers by highest `sell_price` with demand ≥ min), all with the pad / non-planetary / non-carrier / within-2,000-ly-of-Sol / not-rare / not-prohibited filters applied (server-side where possible). The buy→sell radius is applied when pairing.
 3. Client pairs sources to buyers (distance via coordinates ≤ jump range), computes margin and carrier-based profits.
 4. Fall back to Ardent `nearby/exports|imports` (+ client-side filters) if Spansh is unavailable.
 → roughly **30–50 requests per refresh**, cached, user-triggered.
@@ -136,7 +136,7 @@ Defaults: `C_buy = A_buy + minLoaderProfit`, `C_sell = B_sell − minUnloaderPro
 /docs              research.md, decisions.md
 ```
 
-* `Settings`: carrierName, callsign (`XXX-XXX`), capacity, **carrierSystem** (needed – Q2), radiusLy (500), minLoaderProfit (10k), minUnloaderProfit (10k), minSupplyDemand (25k), padSize (L default | M), maxDataAgeDays (3), topXPerCommodity. Fixed (not user settings): exclude planetary + carriers, bubble only.
+* `Settings`: carrierName, callsign (`XXX-XXX`), capacity, radiusLy (500, buy→sell, uncapped), minLoaderProfit (10k), minUnloaderProfit (10k), minSupplyDemand (25k), padSize (L default | M), maxDataAgeDays (3), topXPerCommodity. No carrier-location setting. Fixed: exclude planetary, carriers, rares and station-prohibited commodities; bubble = 2,000 ly of Sol.
 * `ActiveTrade`: snapshot of the opportunity at selection (stations, prices, timestamps) + user `carrierBuy`, `carrierSell`, `units`, status, completedAt. History = same table with status `complete`, so profit stays stable.
 
 Dependencies: React, Vite, vite-plugin-pwa, TypeScript, Dexie, Vitest, Playwright (Capacitor only if CORS forces it). No server.
@@ -158,7 +158,7 @@ Dependencies: React, Vite, vite-plugin-pwa, TypeScript, Dexie, Vitest, Playwrigh
 ## 6. Proposed Stage 2
 
 1. **Spike (run from a normal network, ideally from a browser page to test CORS):**
-   * Spansh: `GET /api/stations/searchable_fields`; a `POST /api/stations/search` with commodity + supply + pad + non-planetary + carrier-excluded + radius filters and price sort; confirm the bubble approach, result size/latency.
+   * Spansh: `GET /api/stations/searchable_fields`; a `POST /api/stations/search` with commodity + supply + pad + non-planetary + carrier-excluded + distance-from-Sol filters and price sort; confirm the bubble approach, result size/latency.
    * Ardent: `/v2/commodities`, one `nearby/exports` response (fields, pad/planetary info).
    * Both: CORS headers, rate-limit headers.
 2. Scaffold React + Vite + PWA + GitHub Pages deploy; install it on the Android device.
@@ -166,18 +166,22 @@ Dependencies: React, Vite, vite-plugin-pwa, TypeScript, Dexie, Vitest, Playwrigh
 
 ---
 
-## 7. Questions / decisions for you
+## 7. Decisions (answered by product owner)
 
-1. **Minimum hauler profit – per tonne or per whole load?** I assumed **per tonne**; this drives all price recommendations. (Alternatives: per load, or % of margin.)
-2. **Radius reference:** from the carrier's current system (entered manually; no journal access on Android, CAPI out of scope)? Does 500 ly also constrain buy-station ↔ sell-station distance (one carrier jump)? I assume buy within 500 ly of the carrier, sell within 500 ly of the buy system.
-3. **Radius cap:** Ardent caps at 500 ly; Spansh may not. Is a 500 ly maximum acceptable?
-4. **"The bubble" definition:** OK to use a fixed distance from Sol (e.g. ≤ 1,000 ly)? Pick the number (or accept the default).
-5. **Distance from arrival star:** add an optional max Ls filter (e.g. ≤ 2,000 ls)? (Spansh has `distance_to_arrival`.)
-6. **Data freshness default:** 3 days OK?
-7. **Default units:** carrier capacity, or min(capacity, supply, demand) (recommended)? Is "capacity" free cargo space?
-8. **PWA vs APK:** the recommendation is a PWA on GitHub Pages (installable on Android). OK to fall back to an APK only if CORS forces it?
-9. **Storage:** local-only on device (recommended), with JSON export/import of history. OK?
-10. **Rare goods / illegal commodities:** exclude by default (rares are single-market)?
-11. **Multiple carriers?** Assume one carrier with many active trades?
-12. **Attribution:** credit Spansh, Ardent, EDDN and Frontier in an About screen. OK?
-13. **Public GitHub Pages hosting** (repo is public?) is fine for you?
+| # | Decision |
+|---|---|
+| 1 | Minimum hauler profit is **per tonne** (default 10k each for loader and unloader). |
+| 2 | Carrier location is **irrelevant** (no carrier-system setting). Radius (default 500 ly) is the max **buy→sell system distance**, **configurable with no cap**; multi-jump trades are fine. |
+| 3 | "The bubble" = **within 2,000 ly of Sol**. |
+| 4 | No distance-from-arrival (Ls) filter. |
+| 5 | Max data age is a **setting, default 3 days**. |
+| 6 | Default units = **min(capacity, supply, demand)**. |
+| 7 | **PWA on GitHub Pages** (free static hosting, public repo); Capacitor APK only if CORS forces it. |
+| 8 | **Local-only storage with JSON export/import.** |
+| 9 | **Exclude rare goods and commodities prohibited at the station.** |
+| 10 | **Single carrier**, many active trades. |
+| 11 | **Credit** Spansh, Ardent, EDDN and Frontier in an About screen. |
+
+Earlier-confirmed filters: supply/demand minimum 25k, L or M pad (default L), no surface stations or carriers.
+
+Remaining unknowns are technical and resolved by the Stage 2 spike (§6): Spansh request shape, CORS for both APIs, rate/latency.
