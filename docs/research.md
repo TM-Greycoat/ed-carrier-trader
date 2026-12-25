@@ -269,7 +269,7 @@ Probed `POST /api/trade/loops` and `POST /api/trade/route` (form-encoded; queue 
 
 Both endpoints' results are shaped as `{market_id, station, system, x, y, z, distance_to_arrival, market_updated_at (epoch seconds)}` plus per-commodity `source_commodity`/`destination_commodity` prices. **Conclusion: keep the commodity-based station search (§8.1) as the data source**; the trade endpoints cannot express one-way trades with a supply/demand minimum and medium pads.
 
-**Data-quality warning (seen in both search and loop results):** top "sell" prices can be bogus outliers (e.g. Silver listed at 49,288 cr, Superconductors at 9,999 with 100M demand; a colonisation ship with 999,999 demand). The pipeline/app needs an outlier guard (e.g. ignore a price more than ~X% above the commodity's median/Ardent-style average, minimum demand/supply sanity checks, and visible data-age badges).
+**Data quality:** high prices (e.g. Silver at ~49k) are legitimate – no outlier filtering. The app only surfaces data age (badges + max-age setting). The colonisation-ship fake demand is handled by the station `type` allow-list.
 
 ### 8.6 15-minute refresh
 Feasible: shortlist (stage 1) hourly or daily, stage 2 every 15 minutes (~50 queries/run, ~200 per hour, ≤10 MB gz per run). Scheduled workflow builds the app + data and deploys to Pages (no commits per run). Note GitHub cron can be delayed; use a descriptive User-Agent.
