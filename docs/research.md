@@ -257,3 +257,19 @@ A browser (GitHub Pages) cannot read Spansh responses (no CORS; `no-cors` gives 
 * Decision 7 (platform): **PWA on GitHub Pages + scheduled GitHub Actions data pipeline** (no APK needed; Capacitor remains a fallback).
 * Source: **Spansh only** for now (Ardent down); Ardent optional later.
 * Settings affected: add read-only info "data generated at …"; pipeline floors for supply/demand (10k) and age (7 days).
+
+### 8.5 Spansh trade endpoints (round 3) – evaluated, not suitable
+Probed `POST /api/trade/loops` and `POST /api/trade/route` (form-encoded; queue a job → poll `GET /api/results/{job}`; 2.4–4.6 s end to end, no CORS either).
+
+| Endpoint | Finding |
+|---|---|
+| `trade/loops` | **Round trips only** (`loop_size` 2–5 stations, each loop's hops go A→B and back), ranked by loop profit, **max 50 loops** (`top`). `min_supply` only – **no demand minimum**, `requires_large_pad` flag only (**no medium-pad option**). `near_market_id`/`within`/`max_hop_distance` made no visible difference to the top result (galaxy-wide, 2,000 ly, 5,000 ly and unlimited hop all returned the same best loop), so range behaviour is unverified and not controllable enough. Hops are one-way legs we could mine, but only the top 50 two-way loops are ever returned. |
+| `trade/route` | Needs a **starting station** and returns **one** best commodity for that station (max_hops 1), optimised for total profit with the given cargo (picked 61 cr → 762 cr Biowaste, 701 cr/t × 25,000 t) rather than profit per tonne. Would need one job per candidate station. `max_hop_distance` 0 = unlimited. |
+| `trade/enroute` | Needs fixed start and end stations; not applicable. |
+
+Both endpoints' results are shaped as `{market_id, station, system, x, y, z, distance_to_arrival, market_updated_at (epoch seconds)}` plus per-commodity `source_commodity`/`destination_commodity` prices. **Conclusion: keep the commodity-based station search (§8.1) as the data source**; the trade endpoints cannot express one-way trades with a supply/demand minimum and medium pads.
+
+**Data-quality warning (seen in both search and loop results):** top "sell" prices can be bogus outliers (e.g. Silver listed at 49,288 cr, Superconductors at 9,999 with 100M demand; a colonisation ship with 999,999 demand). The pipeline/app needs an outlier guard (e.g. ignore a price more than ~X% above the commodity's median/Ardent-style average, minimum demand/supply sanity checks, and visible data-age badges).
+
+### 8.6 15-minute refresh
+Feasible: shortlist (stage 1) hourly or daily, stage 2 every 15 minutes (~50 queries/run, ~200 per hour, ≤10 MB gz per run). Scheduled workflow builds the app + data and deploys to Pages (no commits per run). Note GitHub cron can be delayed; use a descriptive User-Agent.
