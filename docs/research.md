@@ -185,3 +185,91 @@ Dependencies: React, Vite, vite-plugin-pwa, TypeScript, Dexie, Vitest, Playwrigh
 Earlier-confirmed filters: supply/demand minimum 25k, L or M pad (default L), no surface stations or carriers.
 
 Remaining unknowns are technical and resolved by the Stage 2 spike (§6): Spansh request shape, CORS for both APIs, rate/latency.
+
+---
+
+## 8. Spike results (run 2026-12-25 on GitHub Actions; scripts in `scripts/`)
+
+The dev sandbox cannot reach either API, so probes run in a GitHub Actions job (`.github/workflows/api-spike.yml`, `scripts/api-spike*.mjs`).
+
+### 8.1 Spansh `POST https://spansh.co.uk/api/stations/search` – confirmed
+```json
+{
+  "reference_system": "Sol",
+  "filters": {
+    "distance": { "min": "0", "max": "2000" },
+    "type": { "value": ["Coriolis Starport","Orbis Starport","Ocellus Starport","Outpost","Asteroid base","Dodec Starport"] },
+    "has_large_pad": { "value": true },
+    "market_updated_at": { "comparison": ">=", "value": "2026-12-22T00:00:00Z" },
+    "market": [ { "name": "Gold", "supply": { "comparison": "<=>", "value": [25000, 100000000] } } ]
+  },
+  "sort": [ { "market_buy_price": [ { "name": "Gold", "direction": "asc" } ] } ],
+  "size": 25, "page": 0
+}
+```
+Sell side: `demand` instead of `supply`, and `market_sell_price` with `"direction":"desc"`.
+
+| Need | Result |
+|---|---|
+| Supply / demand minimum per commodity | **Works** (`market:[{name, supply\|demand:{comparison:"<=>",value:[min,max]}}]`) |
+| Best price ordering per commodity | **Works** (`market_buy_price` asc / `market_sell_price` desc) |
+| Within 2,000 ly of Sol (bubble) | **Works** (`distance` + `reference_system`) |
+| Large pad | **Works** (`has_large_pad`) |
+| Medium pad | `medium_pads`/`large_pads` numeric filters **silently ignored** (tried `{min}` and `{comparison,value}`) → filter client-side using `large_pads`/`medium_pads` in each record |
+| Data age | **Works**: `market_updated_at: {comparison:">=", value: ISO}` (or `"<=>"` with a `[from,to]` pair). `{min,max}` is ignored. Needed: unfiltered results included data 40+ days old |
+| Exclude carriers / surface / colonisation ships | **Use a `type` allow-list** (above). `is_planetary:false` alone let a "System Colonisation Ship" through with a fake 999,999 demand |
+| Multiple commodities in one query / `buy_price` inside market filter / `fields` / `include` | **Not supported** (silently ignored) |
+| Unknown filter keys | **Silently ignored – never assume a filter worked; verify by result count/content** |
+| Response | `{count (capped 10000), results[], reference{}, search{}}`; each station has `name, system_name, system_x/y/z, type, large_pads, medium_pads, distance, distance_to_arrival, market_updated_at, market[{commodity,category,buy_price,sell_price,supply,demand,is_rare?}]` – the **entire market** (~350 rows) |
+| Payload | ~65 KB raw / **~9–12 KB gzipped per station**; 5 stations ≈ 63 KB gz; 100 stations ≈ 860 KB gz |
+| Latency | 0.4–3.5 s per query |
+| Rate limits | none observed (no headers) |
+| **CORS** | **None** (no `Access-Control-*` headers; OPTIONS returns 204 without them) → **cannot be called from a browser page** |
+
+Pagination uses `page` (`from` in response); `searchable_fields`/`sortable_fields` list the valid fields.
+
+### 8.2 Ardent – currently unusable
+* CORS is enabled (reflects the origin), `GET /v2/version`, `/v2/commodities` and `/v2/system/name/Sol` work.
+* **Every market endpoint returned HTTP 500** (`commodity/name/gold/exports`, `…/nearby/exports|imports` with and without parameters, `system/.../commodities`).
+* `/v2/commodities` data timestamp is **2026-09-07** (README says daily) and `Sol` `updatedAt` is 2023 → the backend looks stalled/degraded.
+* **Decision: drop Ardent as a source** (re-test later; keep the provider interface so it can return).
+
+### 8.3 Consequence: architecture change – "data pipeline on GitHub Actions"
+A browser (GitHub Pages) cannot read Spansh responses (no CORS; `no-cors` gives opaque responses; JSONP/iframe tricks need the API's cooperation; Pages cannot proxy). Options:
+
+| Option | Verdict |
+|---|---|
+| **Scheduled GitHub Action fetches Spansh, reduces it to a small JSON, publishes it with the PWA on Pages; the app loads the JSON same-origin** | **Recommended.** No server you run, free (public repo), one polite fetch instead of one per user, tiny download for the phone. Cost: data age = last scheduled run (hourly), no on-demand refresh. |
+| Capacitor APK with native HTTP | Works (no CORS), but each phone downloads many MB and hits Spansh directly; needs Android build/signing. Kept as an alternative. |
+| Third-party CORS proxy | Rejected (reliability/privacy). |
+| Own Cloudflare Worker proxy | Rejected: you said no server infrastructure. |
+
+**Pipeline (runs hourly; ~60–250 requests):**
+1. Commodity list: read once from a Spansh station market (includes `is_rare`, category); drop rares.
+2. Stage 1 – for each commodity, 2 queries with `size:1` (best buy, best sell; ~4 KB gz each) → rank by spread.
+3. Stage 2 – for the top ~25 commodities, 2 queries with `size:~30` (bubble 2,000 ly, type allow-list, supply/demand ≥ a floor of 10k, `market_updated_at` ≤ 7 days) → ~200 KB gz each.
+4. Strip each station to the one relevant market row + station fields → `data/market.json` (a few hundred KB) + `generatedAt`; deploy to Pages.
+5. The app (client-side): applies user settings (min supply/demand ≥ floor, L/M pad, max age ≤ 7 days, radius), pairs buy→sell stations via coordinates, applies loader/unloader/carrier maths. Settings cannot go below the pipeline floors (10k, 7 days) – shown in the UI.
+
+**Gotchas:** GitHub disables scheduled workflows after 60 days without repo activity (keep a keep-alive commit/action); scheduled runs can be delayed; Actions approval is needed for runs on Copilot-authored pushes until the workflow is on `main`; do not hammer Spansh (hourly, small bursts, descriptive User-Agent, consider a short delay between calls).
+
+### 8.4 Updates to earlier decisions
+* Decision 7 (platform): **PWA on GitHub Pages + scheduled GitHub Actions data pipeline** (no APK needed; Capacitor remains a fallback).
+* Source: **Spansh only** for now (Ardent down); Ardent optional later.
+* Settings affected: add read-only info "data generated at …"; pipeline floors for supply/demand (10k) and age (7 days).
+
+### 8.5 Spansh trade endpoints (round 3) – evaluated, not suitable
+Probed `POST /api/trade/loops` and `POST /api/trade/route` (form-encoded; queue a job → poll `GET /api/results/{job}`; 2.4–4.6 s end to end, no CORS either).
+
+| Endpoint | Finding |
+|---|---|
+| `trade/loops` | **Round trips only** (`loop_size` 2–5 stations, each loop's hops go A→B and back), ranked by loop profit, **max 50 loops** (`top`). `min_supply` only – **no demand minimum**, `requires_large_pad` flag only (**no medium-pad option**). `near_market_id`/`within`/`max_hop_distance` made no visible difference to the top result (galaxy-wide, 2,000 ly, 5,000 ly and unlimited hop all returned the same best loop), so range behaviour is unverified and not controllable enough. Hops are one-way legs we could mine, but only the top 50 two-way loops are ever returned. |
+| `trade/route` | Needs a **starting station** and returns **one** best commodity for that station (max_hops 1), optimised for total profit with the given cargo (picked 61 cr → 762 cr Biowaste, 701 cr/t × 25,000 t) rather than profit per tonne. Would need one job per candidate station. `max_hop_distance` 0 = unlimited. |
+| `trade/enroute` | Needs fixed start and end stations; not applicable. |
+
+Both endpoints' results are shaped as `{market_id, station, system, x, y, z, distance_to_arrival, market_updated_at (epoch seconds)}` plus per-commodity `source_commodity`/`destination_commodity` prices. **Conclusion: keep the commodity-based station search (§8.1) as the data source**; the trade endpoints cannot express one-way trades with a supply/demand minimum and medium pads.
+
+**Data-quality warning (seen in both search and loop results):** top "sell" prices can be bogus outliers (e.g. Silver listed at 49,288 cr, Superconductors at 9,999 with 100M demand; a colonisation ship with 999,999 demand). The pipeline/app needs an outlier guard (e.g. ignore a price more than ~X% above the commodity's median/Ardent-style average, minimum demand/supply sanity checks, and visible data-age badges).
+
+### 8.6 15-minute refresh
+Feasible: shortlist (stage 1) hourly or daily, stage 2 every 15 minutes (~50 queries/run, ~200 per hour, ≤10 MB gz per run). Scheduled workflow builds the app + data and deploys to Pages (no commits per run). Note GitHub cron can be delayed; use a descriptive User-Agent.

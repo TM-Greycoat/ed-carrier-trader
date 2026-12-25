@@ -1,0 +1,23 @@
+name: API spike
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/api-spike.mjs
+      - .github/workflows/api-spike.yml
+
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/api-spike.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spike-out
+          path: spike-out
