@@ -1,15 +1,29 @@
 # ED Carrier Trader – Stage 1 Research
 
-Status: research only, no code. Last updated 2026-12-25.
+Status: research only, no code. Last updated 2026-12-25 (rev 2: added Spansh station search, filter requirements, web-app option).
 
-> **Verification caveat:** the research sandbox could not resolve `api.ardent-insight.com`, so no live calls were made. Everything about Ardent below comes from its official README (github.com/iaincollins/ardent-api). Exact JSON field names and real latency must be confirmed in a short "spike" at the start of Stage 2 (see §6).
+> **Verification caveat:** the research sandbox can only reach GitHub; `api.ardent-insight.com` and `spansh.co.uk` could not be called. Ardent findings come from its README (github.com/iaincollins/ardent-api). Spansh findings come from its published OpenAPI/model schemas (github.com/spansh/elite_dangerous_schemas), which define the station record but **not** the exact request body of `POST /api/stations/search`. Request shapes, field names, CORS and latency must be confirmed in the Stage 2 spike (§6).
 
 ---
 
 ## 1. Data source
 
 ### 1.1 What the app needs
-For each candidate trade: buy station + price + supply, sell station + price + demand, distances, pad size, and **data age**. Data must be fresh and anonymous (no per-user keys baked into an APK).
+For each candidate trade: buy station + price + supply, sell station + price + demand, distances, pad size, and **data age**. Data must be fresh and anonymous (no per-user keys).
+
+**Result filters (from product owner):**
+
+| Filter | Default | Notes |
+|---|---|---|
+| Supply (buy side) / demand (sell side) minimum | 25,000 | user setting |
+| Landing pad | Large (L) | user choice L or M; "L" = has large pad, "M" = has medium pad or larger |
+| Surface stations | excluded | out of scope (planetary ports/outposts/settlements) |
+| Fleet carriers | excluded | |
+| Region | "the bubble" only | Colonia out of scope |
+| Radius | 500 ly | from carrier system |
+| Data age | 3 days | |
+
+**API-call budget goal:** minimal, polite use. Ideal flow is "find the best X stations per commodity by price, then pair them", not per-station lookups.
 
 ### 1.2 Ardent API (iaincollins/ardent-api) – findings
 * Public REST, **no auth, no API key, no rate limits** ("respectful use appreciated"). Open source (AGPL), can be self-hosted. Data comes from EDDN (the live player-submitted feed), so it is as fresh as player scans.
@@ -28,41 +42,58 @@ For each candidate trade: buy station + price + supply, sell station + price + d
   * Radius is measured from a *single reference system* per query. Pairing buys with sells, and the buy↔sell station distance, must be computed client-side (needs system coordinates in results – verify).
   * A full opportunity list needs ~N commodities × 2 calls (N ≈ 100–130 non-rare commodities → ~250 requests per refresh). Fine with no rate limit if parallelised (4–6 at a time) and cached. Optimisation: skip commodities whose avg sell − avg buy from `/v2/commodities` is unpromising.
   * Single volunteer-run service: no SLA; README warns filters/logic may evolve (changes "additive"). Mitigate with an adapter layer + cached last result.
-  * CORS headers unknown → on Android use native HTTP (§2) so CORS is irrelevant.
+  * CORS headers unknown (the Ardent website itself calls this API cross-origin, so probably enabled – verify).
+  * **No pad-size or surface/planetary filter** on the commodity endpoints (pad size is only a filter on `nearest/{service}`), so those filters would be applied client-side if the result rows carry them, or need extra station lookups.
+* **Call-reduction plan if Ardent is used:** call `/v2/commodities` once a day, keep the ~15–25 commodities with the widest avg-sell minus avg-buy spread, then make 2 calls each (`nearby/exports` + `nearby/imports`, with `minVolume=25000`, `fleetCarriers=false`, `maxDaysAgo=3`) → ~30–50 calls per refresh instead of ~250.
 
-### 1.3 Alternatives considered
+### 1.3 Spansh API – station search (spansh.co.uk/api)
+What the schemas confirm (from `model.openapi.json`, `SearchStation`):
+* Station record includes **`market`** (array of `{commodity, category, supply, demand, buy_price, sell_price, is_rare}`), `market_updated_at`, **`has_large_pad`, `large_pads`, `medium_pads`, `small_pads`**, **`is_planetary`**, `type` (Coriolis/Orbis/Ocellus/Outpost/Asteroid base/**Drake-Class Carrier**/Settlement/…), `system_x/y/z` (ly coordinates), `system_population`, `system_region`, `distance_to_arrival`, `visits_24h`/`visits_7d` (popularity from EDDN), `carrier_name`.
+* Other endpoints: `GET /{kind}/searchable_fields` and `/{kind}/sortable_fields` (self-describing filter/sort list for `systems`, `stations`, `bodies`), `GET /station/{marketId}`, `GET /nearest`, `POST /trade/route|loops|enroute` (async job + `GET /results/{job}`).
+* The station search itself (`POST https://spansh.co.uk/api/stations/search`, used by the Spansh website) takes a JSON body with filters, sort, page size and a reference system (shape from memory of the website, **to be confirmed**): e.g. filter `market` by commodity name with `supply`/`demand` min, `has_large_pad`, `is_planetary=false`, `type` excluded, `distance` from a reference system; sort by a commodity's `buy_price` ascending / `sell_price` descending; `size` up to ~hundreds per page.
+* **Fit with requirements – this is a strong match:** supply/demand minimum, pad, surface exclusion, carrier exclusion (via `type`), radius, and best-price ordering can all be **server-side filters in one query per commodity side**, returning only the top X stations (with coordinates and market-updated time). That is exactly the "search then pick best X" flow wanted.
+* **Bubble filter:** neither source has an explicit "bubble" flag. Use distance from Sol (e.g. ≤ ~1,000 ly or a coordinate box, user-fixed constant) – Colonia is ~22,000 ly away. Spansh's `system_region` could also be used.
+* **Limitations / unknowns:** no documented rate limits (be polite: cache, a few queries); maintained by one volunteer; stations only appear with the commodity filter style the site supports; prices are per-station snapshots from EDDN, same freshness class as Ardent (check `market_updated_at`); CORS unknown; dumps (GB-sized) not suitable for a phone.
+
+### 1.4 Alternatives considered
 
 | Source | Verdict |
 |---|---|
-| **Ardent API** | **Recommended primary.** Free, anonymous, fresh, supports radius + carrier + age filtering. |
-| **Spansh API** (docs.spansh.co.uk) | **Recommended fallback.** Station search (market filters) and `POST /trade/route` (async job). Good data, but built for ships and job/poll based; less convenient for "list everything within 500 ly". Nightly dumps are GBs – not phone-suitable. |
+| **Spansh station search** | **Recommended primary candidate** (pending spike): server-side filters match all required filters; fewest calls. |
+| **Ardent API** | **Recommended co-source:** `/v2/commodities` to choose which commodities are worth querying, cross-check/fallback prices, and `maxDaysAgo`/`fleetCarriers` filters. Anonymous, no rate limits. |
+| **Spansh `/trade/route` etc.** | Not used: ship-oriented async planner; we need carrier-specific buy/sell logic. |
 | **EDDN** (live ZeroMQ feed) | Rejected: firehose; needs an always-on backend. Ardent already ingests it. |
 | **EDSM** | Rejected: no bulk market data. |
 | **Inara API** | Rejected: needs per-app registration + user keys, strict limits, no public trade query. (Inara is the *UI inspiration* only.) |
 | **Frontier CAPI** | Out of scope for v1: OAuth with a registered Frontier app. Could later auto-read carrier name/callsign/capacity/location. |
 
-**Decision:** Ardent primary behind a `MarketDataProvider` interface; Spansh optional later.
+**Decision (pending spike):** multiple public sources behind a `MarketDataProvider` interface. Proposed pipeline per refresh:
+1. (Optional, daily) Ardent `/v2/commodities` → shortlist of ~15–25 commodities with the widest price spread.
+2. Per shortlisted commodity, 2 Spansh station searches (best X sources by lowest `buy_price` with supply ≥ min; best X buyers by highest `sell_price` with demand ≥ min), all with the pad / non-planetary / non-carrier / bubble / radius filters server-side.
+3. Client pairs sources to buyers (distance via coordinates ≤ jump range), computes margin and carrier-based profits.
+4. Fall back to Ardent `nearby/exports|imports` (+ client-side filters) if Spansh is unavailable.
+→ roughly **30–50 requests per refresh**, cached, user-triggered.
 
 ---
 
 ## 2. Development approach
 
-Constraints: Android APK, entirely vibe-coded, simple, testable in the dev environment.
+Constraints: runs on the user's Android device, no server infrastructure, entirely vibe-coded, simple, testable in the dev environment. A web app is acceptable.
 
 | Option | Pros | Cons |
 |---|---|---|
-| **Capacitor + TypeScript + React (Vite)** ✅ | One web codebase; develop/test in a desktop browser (and Playwright), no emulator; LLMs are strongest at TS/React; Capacitor wraps into an APK; native HTTP plugin avoids CORS; APK built in GitHub Actions. | Needs JDK + Android SDK for the APK build only. |
-| Kotlin + Jetpack Compose | Native fidelity | Heavier toolchain; needs emulator/device |
-| Flutter (Dart) | Good UI | Less LLM-reliable; needs emulator |
-| Expo / React Native | TS, near-native | More moving parts (EAS or local toolchain) |
-| Pure PWA | Simplest | You asked for an APK (same code can also ship as PWA) |
+| **Installable web app (PWA): React + TypeScript + Vite, hosted free on GitHub Pages** ✅ | Simplest: no Android SDK/signing/APK; install from Chrome ("Add to Home screen") and it runs full-screen offline; updates deploy by pushing to GitHub; same dev/test loop in a browser; data stored locally (IndexedDB). "Hosting" is static files only – not server infrastructure you run. | Browser `fetch` needs the data APIs to send **CORS headers** (unverified for Spansh/Ardent – top spike item). No real APK. |
+| Same code wrapped with **Capacitor** → APK | Native HTTP bypasses CORS; real APK | Needs JDK/Android SDK + signing; more build complexity |
+| Kotlin / Flutter / React Native | Native feel | Heavier; harder to verify without an emulator |
 
-**Recommendation: Capacitor + React + TypeScript + Vite.** Minimal dependencies:
-* UI: React + plain CSS (or Tailwind).
-* Persistence: **Dexie (IndexedDB)** for settings, trades, history, market cache.
-* HTTP: Capacitor `CapacitorHttp` (native) with `fetch` in browser dev.
+**Recommendation: PWA (React + TypeScript + Vite) first; Capacitor wrapper only if the spike shows a source lacks CORS** (the code is identical, so this is a low-regret path). A third-party CORS proxy is a last resort and not recommended (reliability/privacy).
+
+Minimal dependencies:
+* UI: React + plain CSS (or Tailwind); `vite-plugin-pwa` for install/offline.
+* Persistence: **Dexie (IndexedDB)** for settings, trades, history, market cache. Mark storage persistent (`navigator.storage.persist()`) and offer JSON export/import, since browser storage can be cleared.
+* HTTP: `fetch` with limited concurrency (3–4) and caching.
 * Tests: Vitest for profit/opportunity logic; Playwright smoke test.
-* Build: GitHub Actions → APK artifact; sideload (signing keystore in repo secrets).
+* Deploy: GitHub Actions → GitHub Pages.
 
 ---
 
@@ -91,7 +122,8 @@ Defaults: `C_buy = A_buy + minLoaderProfit`, `C_sell = B_sell − minUnloaderPro
     opportunities.ts   pair buys & sells, apply filters, rank
   data/
     MarketDataProvider.ts   interface
-    ardentProvider.ts       Ardent client (parallel fetch, retry, cache)
+    spanshProvider.ts       Spansh station search (primary, pending spike)
+    ardentProvider.ts       Ardent client (commodity shortlist, fallback)
     cache.ts                last refresh + raw results
   storage/
     db.ts              Dexie: settings, activeTrades, tradeHistory, marketCache
@@ -99,33 +131,38 @@ Defaults: `C_buy = A_buy + minLoaderProfit`, `C_sell = B_sell − minUnloaderPro
     screens/  Opportunities (main, Inara-style), ActiveTrades, History, Settings
     components/  TradeRow, PriceInput, ProfitSummary, AgeBadge
   app/             routing (bottom tabs), providers
-/android           generated by Capacitor
-/.github/workflows android-apk.yml, ci.yml
+/public             PWA manifest + icons
+/.github/workflows pages-deploy.yml, ci.yml
 /docs              research.md, decisions.md
 ```
 
-* `Settings`: carrierName, callsign (`XXX-XXX`), capacity, **carrierSystem** (needed – Q2), radiusLy (500, ≤500), minLoaderProfit (10k), minUnloaderProfit (10k), maxDataAgeDays, pad-size filter, include-carrier-markets (default off).
+* `Settings`: carrierName, callsign (`XXX-XXX`), capacity, **carrierSystem** (needed – Q2), radiusLy (500), minLoaderProfit (10k), minUnloaderProfit (10k), minSupplyDemand (25k), padSize (L default | M), maxDataAgeDays (3), topXPerCommodity. Fixed (not user settings): exclude planetary + carriers, bubble only.
 * `ActiveTrade`: snapshot of the opportunity at selection (stations, prices, timestamps) + user `carrierBuy`, `carrierSell`, `units`, status, completedAt. History = same table with status `complete`, so profit stays stable.
 
-Dependencies: React, Vite, TypeScript, Capacitor (core/android), Dexie, Vitest, Playwright. No server.
+Dependencies: React, Vite, vite-plugin-pwa, TypeScript, Dexie, Vitest, Playwright (Capacitor only if CORS forces it). No server.
 
 ---
 
 ## 5. Risks
 
-1. Ardent is one volunteer-hosted service → adapter + cache + visible data age.
-2. ~250 calls per refresh → throttle, cache per commodity, incremental refresh.
-3. Pairing logic is ours → unit-test `profit.ts`/`opportunities.ts`.
-4. Player-submitted data goes stale; carrier jumps/trades change supply/demand → age colouring and disclaimers.
-5. Android build specifics: signing, SDK versions.
+1. Both sources are volunteer-hosted → provider interface, two sources, cache, visible data age.
+2. **CORS**: a browser-only app fails if a source doesn't allow cross-origin requests → spike first; Capacitor wrapper is the fallback.
+3. Spansh search request shape is unverified (docs list it only via the website) → spike; `searchable_fields` endpoint helps discover filters.
+4. Call volume → ~30–50 requests per refresh, throttled, cached, user-triggered.
+5. Pairing logic is ours → unit-test `profit.ts`/`opportunities.ts`.
+6. Player-submitted data goes stale; carrier jumps change supply/demand → age colouring and disclaimers.
+7. Browser storage can be cleared → persistent storage + JSON export/import.
 
 ---
 
 ## 6. Proposed Stage 2
 
-1. **Spike:** real Ardent calls to confirm field names (coordinates, pad size, station type, distance-to-arrival, updatedAt, carrier flag), payload size, latency, CORS.
-2. Scaffold Capacitor + React + Vite + CI; prove APK pipeline with a hello-world build.
-3. Domain + tests → provider → UI screens → polish.
+1. **Spike (run from a normal network, ideally from a browser page to test CORS):**
+   * Spansh: `GET /api/stations/searchable_fields`; a `POST /api/stations/search` with commodity + supply + pad + non-planetary + carrier-excluded + radius filters and price sort; confirm the bubble approach, result size/latency.
+   * Ardent: `/v2/commodities`, one `nearby/exports` response (fields, pad/planetary info).
+   * Both: CORS headers, rate-limit headers.
+2. Scaffold React + Vite + PWA + GitHub Pages deploy; install it on the Android device.
+3. Domain + tests → providers → UI screens → polish.
 
 ---
 
@@ -133,14 +170,14 @@ Dependencies: React, Vite, TypeScript, Capacitor (core/android), Dexie, Vitest, 
 
 1. **Minimum hauler profit – per tonne or per whole load?** I assumed **per tonne**; this drives all price recommendations. (Alternatives: per load, or % of margin.)
 2. **Radius reference:** from the carrier's current system (entered manually; no journal access on Android, CAPI out of scope)? Does 500 ly also constrain buy-station ↔ sell-station distance (one carrier jump)? I assume buy within 500 ly of the carrier, sell within 500 ly of the buy system.
-3. **500 ly cap:** OK to cap the radius setting at Ardent's maximum?
-4. **Other players' carrier markets:** exclude (recommended) or optional?
-5. **Landing pad / station type / distance-from-star filters:** needed for your hauler ships?
-6. **Data freshness default:** 3 days OK (Ardent default is 30)?
+3. **Radius cap:** Ardent caps at 500 ly; Spansh may not. Is a 500 ly maximum acceptable?
+4. **"The bubble" definition:** OK to use a fixed distance from Sol (e.g. ≤ 1,000 ly)? Pick the number (or accept the default).
+5. **Distance from arrival star:** add an optional max Ls filter (e.g. ≤ 2,000 ls)? (Spansh has `distance_to_arrival`.)
+6. **Data freshness default:** 3 days OK?
 7. **Default units:** carrier capacity, or min(capacity, supply, demand) (recommended)? Is "capacity" free cargo space?
-8. **Platform:** Android only, or also PWA? Sideload APK or Play Store signing?
-9. **Storage:** local-only (recommended) vs cloud sync (needs backend). Want JSON/CSV export of history?
-10. **Framework:** happy with Capacitor + React + TypeScript?
-11. **Rare goods / illegal commodities:** exclude by default?
-12. **Multiple carriers?** Assume one carrier with many active trades?
-13. **Attribution:** credit Ardent/EDDN/Frontier in an About screen. OK?
+8. **PWA vs APK:** the recommendation is a PWA on GitHub Pages (installable on Android). OK to fall back to an APK only if CORS forces it?
+9. **Storage:** local-only on device (recommended), with JSON export/import of history. OK?
+10. **Rare goods / illegal commodities:** exclude by default (rares are single-market)?
+11. **Multiple carriers?** Assume one carrier with many active trades?
+12. **Attribution:** credit Spansh, Ardent, EDDN and Frontier in an About screen. OK?
+13. **Public GitHub Pages hosting** (repo is public?) is fine for you?
