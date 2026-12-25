@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - scripts/api-spike*.mjs
+      - scripts/api-spike.mjs
       - .github/workflows/api-spike.yml
 
 jobs:
@@ -15,9 +15,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: node scripts/api-spike2.mjs
+      - run: node scripts/api-spike.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: spike-out
-          path: spike-out2
+          path: spike-out
