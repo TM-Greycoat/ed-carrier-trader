@@ -1,0 +1,10 @@
+name = "ed-carrier-trader-scheduler"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+REPO = "TM-Greycoat/ed-carrier-trader"
+WORKFLOW = "deploy.yml"
+
+[triggers]
+crons = ["*/15 * * * *"]
