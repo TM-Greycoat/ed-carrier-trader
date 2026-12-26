@@ -1,0 +1,13 @@
+name: Spike
+on:
+  push:
+    branches: [spike/carrier]
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node scripts/spike.mjs
