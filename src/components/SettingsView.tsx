@@ -1,4 +1,5 @@
 import type { Settings, Trade } from '../lib/types';
+import { NumInput } from './Card';
 
 interface Props {
   settings: Settings;
@@ -10,9 +11,6 @@ interface Props {
 export function SettingsView({ settings, trades, onChange, onImport }: Props) {
   const text = (label: string, key: 'carrierName' | 'carrierId') => (
     <label>{label}<input value={settings[key]} onChange={(e) => onChange({ ...settings, [key]: e.target.value })} /></label>
-  );
-  const number = (label: string, key: Exclude<keyof Settings, 'carrierName' | 'carrierId' | 'padSize'>) => (
-    <label>{label}<input type="number" inputMode="numeric" value={settings[key]} onChange={(e) => onChange({ ...settings, [key]: Number(e.target.value) })} /></label>
   );
   const exportData = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify({ settings, trades }, null, 2)], { type: 'application/json' }));
@@ -33,19 +31,7 @@ export function SettingsView({ settings, trades, onChange, onImport }: Props) {
       <h2>Carrier</h2>
       {text('Name', 'carrierName')}
       {text('Carrier ID', 'carrierId')}
-      {number('Capacity (t)', 'carrierCapacity')}
-      <h2>Trade</h2>
-      {number('Max buy→sell distance (ly)', 'radiusLy')}
-      {number('Min loader profit (cr/t)', 'minLoaderProfit')}
-      {number('Min unloader profit (cr/t)', 'minUnloaderProfit')}
-      {number('Min supply / demand (t)', 'minStock')}
-      {number('Max data age (days)', 'maxAgeDays')}
-      <label>Landing pad
-        <select value={settings.padSize} onChange={(e) => onChange({ ...settings, padSize: e.target.value as 'L' | 'M' })}>
-          <option value="L">Large only</option>
-          <option value="M">Large or medium</option>
-        </select>
-      </label>
+      <label>Capacity (t)<NumInput value={settings.carrierCapacity} onChange={(n) => onChange({ ...settings, carrierCapacity: n })} /></label>
       <h2>Backup</h2>
       <div className="row">
         <button onClick={exportData}>Export</button>
