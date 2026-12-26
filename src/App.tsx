@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocal } from './lib/storage';
 import { DEFAULT_SETTINGS, normalizeSettings, type MarketData, type Settings, type Trade } from './lib/types';
 import { findOpportunities, opportunityId } from './lib/trades';
@@ -7,8 +7,11 @@ import { Trades } from './components/Trades';
 import { SettingsView } from './components/SettingsView';
 import { About } from './components/About';
 import { Previews } from './components/Previews';
+import { Watchlist } from './components/Watchlist';
+import { BellIcon } from './components/Card';
+import { evaluateWatch, type Watch, type WatchData } from './lib/watch';
 
-type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about' | 'previews';
+type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about' | 'previews';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
@@ -22,6 +25,8 @@ export function App() {
   const [trades, setTrades] = useLocal<Trade[]>('trades', []);
   const [data, setData] = useState<MarketData | null>(null);
   const [error, setError] = useState('');
+  const [watches, setWatches] = useLocal<Watch[]>('watches', []);
+  const [watchData, setWatchData] = useState<WatchData | null>(null);
 
   const load = () => {
     setError('');
@@ -31,14 +36,22 @@ export function App() {
       .catch((e) => setError(`Could not load market data (${e.message})`));
   };
   useEffect(load, []);
+  useEffect(() => {
+    fetch(`${import.meta.env.BASE_URL}data/watch.json?t=${Date.now()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setWatchData)
+      .catch(() => setWatchData(null));
+  }, []);
 
   const opps = useMemo(() => (data ? findOpportunities(data, settings) : []), [data, settings]);
   const active = trades.filter((t) => t.status === 'active');
   const activeIds = new Set(active.map(opportunityId));
   const done = trades.filter((t) => t.status === 'complete');
-  const tabs: [Tab, string][] = [
+  const hasWatchHits = watches.some((w) => evaluateWatch(w, watchData, settings).matches.length > 0);
+  const tabs: [Tab, ReactNode][] = [
     ['opps', 'Trades'],
     ['active', `Active (${active.length})`],
+    ['watch', <>Watchlist{hasWatchHits && <span className="bell" aria-label="Watchlist has matches"><BellIcon /></span>}</>],
     ['history', 'History'],
     ['settings', 'Settings'],
     ['about', 'About'],
@@ -61,8 +74,9 @@ export function App() {
             onSelect={(t) => { setTrades((p) => [t, ...p]); setTab('active'); }} />
         )}
         {tab === 'active' && <Trades mode="active" settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
+        {tab === 'watch' && <Watchlist watches={watches} data={watchData} settings={settings} onChange={setWatches} />}
         {tab === 'history' && <Trades mode="history" settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
-        {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} onImport={(s, t) => { setSettings(s); setTrades(t); }} />}
+        {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} watches={watches} onImport={(s, t, w) => { setSettings(s); setTrades(t); setWatches(w); }} />}
         {tab === 'previews' && <Previews />}
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>

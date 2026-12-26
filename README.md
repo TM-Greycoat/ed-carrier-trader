@@ -9,6 +9,7 @@ It finds buy → sell routes between stations near the bubble, suggests carrier 
 ## Features
 
 - **Trade opportunities** – best commodity routes, Inara-style, filterable by distance, pad size (L/M), minimum supply/demand and data age.
+- **Watchlist** – watch a commodity for a buy price below / sell price above your threshold (optional pad size and minimum supply/demand); a bell appears on the tab when something matches.
 - **Active trades** – pick a trade, then set confirmed carrier prices and quantity. Sliders suggest recommended carrier buy/sell prices for a chosen hauler profit (10k–30k per unit).
 - **Profit breakdown** – loader, unloader and carrier profit for every active and historical trade.
 - **Discord messages** – one-tap copy of a load/unload announcement for the Pilots Trade Network.
@@ -19,6 +20,7 @@ It finds buy → sell routes between stations near the bubble, suggests carrier 
 
 - A scheduled GitHub Action (`pipeline/build-data.mjs`) queries the [Spansh](https://spansh.co.uk) station search API server-side, picks the commodities with the biggest price spreads, and writes `market.json`.
 - The Action builds the React app and deploys it with that data to Cloudflare Pages, so the phone never calls Spansh directly (Spansh sends no CORS headers) and API usage stays small.
+- Watchlist data (`watch.json`: best stations per commodity for each pad/stock tier) is rebuilt roughly hourly by the same Action.
 - A tiny Cloudflare Worker (`worker/`) triggers the Action every 15 minutes, because GitHub's own `schedule` trigger is unreliable. The workflow's hourly schedule stays as a fallback.
 
 Market data originates from players via [EDDN](https://eddn.edcd.io) and is provided by Spansh. See [`docs/research.md`](docs/research.md) for the research and design decisions.

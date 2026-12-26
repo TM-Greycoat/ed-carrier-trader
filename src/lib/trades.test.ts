@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findOpportunities, newTrade, opportunityId, tradeProfit } from './trades';
+import { evaluateWatch, type Watch, type WatchData } from './watch';
 import { DEFAULT_SETTINGS, type MarketData, type MarketStation } from './types';
 
 const now = Date.parse('2026-01-02T00:00:00Z');
@@ -66,5 +67,34 @@ describe('opportunityId', () => {
   it('recovers the opportunity id from a trade id', () => {
     const [o] = findOpportunities(data, DEFAULT_SETTINGS, now);
     expect(opportunityId(newTrade(o))).toBe(o.id);
+  });
+});
+
+describe('evaluateWatch', () => {
+  const list = [st({ name: 'Cheap', price: 4000 }), st({ name: 'Mid', price: 4800 }), st({ name: 'Old', price: 3000, updated: '2025-12-01T00:00:00Z' })];
+  const wd: WatchData = { generatedAt: '', commodities: { Silver: { buy: { any: {}, L: { '25000': list } }, sell: { any: {}, L: {} } } } };
+  const w: Watch = { id: '1', commodity: 'Silver', side: 'buy', threshold: 4500, pad: 'L', minStock: 25000 };
+  it('returns fresh stations under the threshold', () => {
+    const r = evaluateWatch(w, wd, DEFAULT_SETTINGS, now);
+    expect(r.matches.map((s) => s.name)).toEqual(['Cheap']);
+    expect(r.best?.name).toBe('Cheap');
+  });
+  it('reports unknown combinations', () => {
+    expect(evaluateWatch({ ...w, pad: 'M' }, wd, DEFAULT_SETTINGS, now).known).toBe(false);
+  });
+});
+
+describe('tradeState', () => {
+  it('derives progress and warnings from live data', async () => {
+    const { tradeState } = await import('./status');
+    const t = { ...newTrade(findOpportunities(data, DEFAULT_SETTINGS, now)[0], new Date(now)), units: 1000 };
+    const r = tradeState(t, {
+      buy: { price: t.buy.price + 100, supply: 300, updated: '' },
+      carrier: { supply: 100, demand: 400, updated: '2026-01-01T00:00:00Z' },
+    });
+    expect(r.loadPct).toBeCloseTo(0.6); // 1000 − 400 demand left
+    expect(r.unloadPct).toBeCloseTo(0.5); // 600 loaded − 100 still in stock
+    expect(r.bad).toMatchObject({ buyPrice: true, supply: true });
+    expect(tradeState(t, undefined).loadPct).toBeNull();
   });
 });

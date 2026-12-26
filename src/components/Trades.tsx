@@ -2,7 +2,9 @@ import { MAX_HAULER_PROFIT, MIN_HAULER_PROFIT, type Settings, type Trade } from 
 import { tradeProfit } from '../lib/trades';
 import { discordMessage } from '../lib/discord';
 import { ageLabel, cr } from '../lib/format';
-import { Card, CopyButton, NumInput, TickIcon, TrashIcon, UndoIcon } from './Card';
+import { tradeState, type LiveStatus } from '../lib/status';
+import { Card, ConfirmButton, CopyButton, NumInput, TickIcon, TrashIcon, UndoIcon, WarnIcon } from './Card';
+import { useState } from 'react';
 
 interface Props {
   mode: 'active' | 'history';
@@ -10,15 +12,37 @@ interface Props {
   settings: Settings;
   onChange: (t: Trade) => void;
   onDelete: (id: string) => void;
+  live?: Record<string, LiveStatus>; // latest station/carrier data per trade id; omitted until available
 }
 
-export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
+function Progress({ label, pct }: { label: string; pct: number | null }) {
+  return (
+    <div>
+      <div className="row"><span>{label}</span><span className="muted">{pct == null ? 'unknown' : `${Math.round(pct * 100)}%`}</span></div>
+      <div className={`prog${pct == null ? ' unknown' : ''}`}><div style={{ width: `${(pct ?? 1) * 100}%` }} /></div>
+    </div>
+  );
+}
+
+function Warnings({ items }: { items: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className="warn" aria-label="Show warnings" aria-expanded={open} onClick={() => setOpen(!open)}><WarnIcon /></button>
+      {open && <div className="tip">{items.map((w) => <div key={w}>{w}</div>)}</div>}
+    </>
+  );
+}
+
+export function Trades({ mode, trades, settings, onChange, onDelete, live }: Props) {
   if (!trades.length) return <p>{mode === 'active' ? 'No active trades. Select one from the Trades tab.' : 'No completed trades yet.'}</p>;
   return (
     <>
       {trades.map((t) => {
         const p = tradeProfit(t);
         const edit = mode === 'active';
+        const state = edit && live ? tradeState(t, live[t.id]) : null;
+        const lv = live?.[t.id];
         const clamp = (n: number) => Math.min(MAX_HAULER_PROFIT, Math.max(MIN_HAULER_PROFIT, n));
         const loadProfit = clamp(t.loadProfit ?? MIN_HAULER_PROFIT);
         const unloadProfit = clamp(t.unloadProfit ?? MIN_HAULER_PROFIT);
@@ -29,7 +53,26 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
           </label>
         );
         return (
-          <Card key={t.id} commodity={t.commodity} buy={t.buy} sell={t.sell} total={p.total} distanceLy={t.distanceLy}>
+          <Card
+            key={t.id}
+            commodity={t.commodity}
+            buy={t.buy}
+            sell={t.sell}
+            total={p.total}
+            distanceLy={t.distanceLy}
+            headerExtra={state?.warnings.length ? <Warnings items={state.warnings} /> : undefined}
+            legs={state && lv ? {
+              buy: lv.buy && { price: lv.buy.price, stock: lv.buy.supply, updated: lv.buy.updated, badPrice: state.bad.buyPrice, badStock: state.bad.supply },
+              sell: lv.sell && { price: lv.sell.price, stock: lv.sell.demand, updated: lv.sell.updated, badPrice: state.bad.sellPrice, badStock: state.bad.demand },
+            } : undefined}
+          >
+            {state && (
+              <div className="status">
+                <Progress label="Loaded" pct={state.loadPct} />
+                <Progress label="Unloaded" pct={state.unloadPct} />
+                <small>{state.carrierUpdated ? `Carrier market updated ${ageLabel(state.carrierUpdated)} ago` : 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)'}</small>
+              </div>
+            )}
             {edit && (
               <div className="rec">
                 <h3>Recommended prices</h3>
@@ -61,18 +104,15 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
                 {edit && <CopyButton label="Load" text={discordMessage('load', t, settings)} />}
                 {edit && <CopyButton label="Unload" text={discordMessage('unload', t, settings)} />}
                 {edit && (
-                  <button className="icon ok" aria-label="Complete trade" title="Complete" onClick={() => confirm('Mark this trade as complete?') && onChange({ ...t, status: 'complete', completedAt: new Date().toISOString() })}>
-                    <TickIcon />
-                  </button>
+                  <ConfirmButton question="Complete trade?" className="ok" label="Complete trade" icon={<TickIcon />}
+                    onConfirm={() => onChange({ ...t, status: 'complete', completedAt: new Date().toISOString() })} />
                 )}
                 {!edit && (
                   <button className="icon" aria-label="Restore to active trades" title="Restore" onClick={() => onChange({ ...t, status: 'active', completedAt: undefined })}>
                     <UndoIcon />
                   </button>
                 )}
-                <button className="icon del" aria-label="Delete trade" title="Delete" onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>
-                  <TrashIcon />
-                </button>
+                <ConfirmButton question="Delete trade?" className="del" label="Delete trade" icon={<TrashIcon />} onConfirm={() => onDelete(t.id)} />
               </span>
             </div>
           </Card>
