@@ -9,6 +9,7 @@ import { About } from './components/About';
 import { Previews } from './components/Previews';
 import { Watchlist } from './components/Watchlist';
 import { BellIcon } from './components/Card';
+import { computeLive, type CarrierData } from './lib/live';
 import { evaluateWatch, type Watch, type WatchData } from './lib/watch';
 
 type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about' | 'previews';
@@ -27,6 +28,7 @@ export function App() {
   const [error, setError] = useState('');
   const [watches, setWatches] = useLocal<Watch[]>('watches', []);
   const [watchData, setWatchData] = useState<WatchData | null>(null);
+  const [carriers, setCarriers] = useState<CarrierData | null>(null);
 
   const load = () => {
     setError('');
@@ -41,11 +43,16 @@ export function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then(setWatchData)
       .catch(() => setWatchData(null));
+    fetch(`${import.meta.env.BASE_URL}data/carriers.json?t=${Date.now()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setCarriers)
+      .catch(() => setCarriers(null));
   }, []);
 
   const opps = useMemo(() => (data ? findOpportunities(data, settings) : []), [data, settings]);
   const active = trades.filter((t) => t.status === 'active');
   const activeIds = new Set(active.map(opportunityId));
+  const live = useMemo(() => computeLive(active, data, watchData, carriers, settings.carrierId), [active, data, watchData, carriers, settings.carrierId]);
   const done = trades.filter((t) => t.status === 'complete');
   const hasWatchHits = watches.some((w) => evaluateWatch(w, watchData, settings).matches.length > 0);
   const tabs: [Tab, ReactNode][] = [
@@ -73,7 +80,7 @@ export function App() {
           <Opportunities onSettings={setSettings} data={data} error={error} opps={opps} settings={settings} activeIds={activeIds} onReload={load}
             onSelect={(t) => { setTrades((p) => [t, ...p]); setTab('active'); }} />
         )}
-        {tab === 'active' && <Trades mode="active" settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
+        {tab === 'active' && <Trades mode="active" live={live} settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'watch' && <Watchlist watches={watches} data={watchData} settings={settings} onChange={setWatches} />}
         {tab === 'history' && <Trades mode="history" settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} watches={watches} onImport={(s, t, w) => { setSettings(s); setTrades(t); setWatches(w); }} />}

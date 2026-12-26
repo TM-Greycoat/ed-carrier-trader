@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { MarketStation, Settings } from '../lib/types';
-import { evaluateWatch, STOCK_TIERS, watchRule, type Watch, type WatchData } from '../lib/watch';
+import { evaluateWatch, STOCK_TIERS, stockLabel, watchRule, type Watch, type WatchData } from '../lib/watch';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { ConfirmButton, NumInput, TrashIcon } from './Card';
 
@@ -55,7 +55,7 @@ function AddWatch({ commodities, data, onAdd }: { commodities: string[]; data: W
       </label>
       <label>{side === 'buy' ? 'Min supply (t)' : 'Min demand (t)'}
         <select value={minStock} onChange={(e) => setMinStock(Number(e.target.value))}>
-          {STOCK_TIERS.map((t) => <option key={t} value={t}>{num(t)}+</option>)}
+          {STOCK_TIERS.map((t) => <option key={t} value={t}>{stockLabel(t)}</option>)}
         </select>
       </label>
       <p className="hint">Surface stations, rare goods and mined-only minerals are excluded.</p>
@@ -81,7 +81,7 @@ export function Watchlist({ watches, data, settings, onChange }: Props) {
               <div>
                 <strong>{w.commodity}</strong>
                 <small>{watchRule(w)}</small>
-                <small>{w.pad} pads · min {w.side === 'buy' ? 'supply' : 'demand'} {num(w.minStock)} t · surface excluded</small>
+                <small>{w.pad} pads · {w.minStock === 0 ? 'any' : `min ${num(w.minStock)} t`} {w.side === 'buy' ? 'supply' : 'demand'} · surface excluded</small>
               </div>
               <span className={`badge ${r.matches.length ? 'hit' : r.known ? 'none' : 'unk'}`}>
                 {r.matches.length ? `${r.matches.length} match${r.matches.length > 1 ? 'es' : ''}` : r.known ? 'No match' : 'No data'}

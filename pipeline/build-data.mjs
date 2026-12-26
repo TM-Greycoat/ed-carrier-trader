@@ -1,8 +1,11 @@
-// Fetches commodity-price station lists from Spansh and writes public/data/market.json.
+// Fetches commodity-price station lists from Spansh and writes public/data/*.json.
 // Runs on GitHub Actions (Spansh has no CORS headers, so browsers can't call it directly).
+//
+// Outputs: market.json (trade routes), watch.json (watchlist), carriers.json (progress of active trades),
+// plus shortlist.json / stats.json which only this script reads back (from the published site).
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const API = 'https://spansh.co.uk/api/stations/search';
+const API = process.env.SPANSH_API || 'https://spansh.co.uk/api/stations/search';
 const UA = 'ed-carrier-trader (https://github.com/TM-Greycoat/ed-carrier-trader)';
 const PAGES = process.env.PAGES_URL || 'https://ed-carrier-trader.pages.dev/';
 const SHORTLIST_MAX_AGE_H = Number(process.env.SHORTLIST_MAX_AGE_H || 6);
@@ -11,17 +14,43 @@ const PER_SIDE = Number(process.env.PER_SIDE || 30);
 const MIN_STOCK = 10000; // client applies the user's own (higher) threshold
 const MAX_AGE_DAYS = 7;
 const TYPES = ['Coriolis Starport', 'Orbis Starport', 'Ocellus Starport', 'Outpost', 'Asteroid base', 'Dodec Starport'];
+const SKIP_CATEGORIES = new Set(['Minerals', 'Salvage']); // mined-only / not carrier trade goods; rare goods are skipped too
 
-// Watchlist lookups: the best few stations per commodity for each pad/stock combination the app offers.
-const WATCH_TIERS = [5000, 25000, 50000];
-const WATCH_PER_LIST = 5;
+// Watchlist: per commodity, 2 sides x 2 pad options x 2 query floors = 8 queries. The 25k/50k tiers are cut from
+// the 10k-floor results. Each commodity is refreshed about hourly (a rotating share of them every run).
+const WATCH_TIERS = [0, 10000, 25000, 50000]; // 0 = any stock
+const WATCH_FLOORS = [1, 10000];
+const WATCH_QUERY_SIZE = 40;
+const WATCH_PER_LIST = 10;
 const WATCH_MAX_AGE_DAYS = 3;
-const WATCH_REBUILD_MIN = Number(process.env.WATCH_REBUILD_MIN || 50);
-const WATCH_SKIP_CATEGORIES = new Set(['Minerals', 'Salvage']); // mined-only / not carrier trade goods
+const WATCH_MAX_COMMODITIES = 40;
+const WATCH_FULL_CYCLE_MIN = 60;
+// Commodities whose best buy->sell spread has ever reached this (in the last STATS_DAYS) stay on the watchlist,
+// even if today's prices are poor.
+const WATCH_MIN_SPREAD = 20000;
+const STATS_DAYS = 14;
+// Known volatile high-value goods that are always worth watching.
+const ALWAYS_WATCH = ['Agronomic Treatment', 'Tritium', 'Gold', 'Silver', 'Palladium', 'Platinum', 'Osmium'];
+const CARRIER_IDS = (process.env.CARRIER_IDS || '').split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function search({ commodity, side, size, minStock = MIN_STOCK, largeOnly = false, maxAgeDays = MAX_AGE_DAYS }) {
+async function post(body) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify(body) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      await sleep(250);
+      return json.results ?? [];
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await sleep(2000 * attempt);
+    }
+  }
+}
+
+function search({ commodity, side, size, minStock = MIN_STOCK, largeOnly = false, maxAgeDays = MAX_AGE_DAYS }) {
   const since = new Date(Date.now() - maxAgeDays * 864e5).toISOString();
   const stock = { comparison: '<=>', value: [minStock, 1e9] };
   const filters = {
@@ -35,19 +64,7 @@ async function search({ commodity, side, size, minStock = MIN_STOCK, largeOnly =
     sort = [side === 'buy' ? { market_buy_price: [{ name: commodity, direction: 'asc' }] } : { market_sell_price: [{ name: commodity, direction: 'desc' }] }];
   }
   if (largeOnly || !commodity) filters.has_large_pad = { value: true };
-  const body = { reference_system: 'Sol', filters, size, page: 0, ...(sort && { sort }) };
-  for (let attempt = 1; ; attempt++) {
-    try {
-      const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': UA }, body: JSON.stringify(body) });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      await sleep(250);
-      return json.results ?? [];
-    } catch (e) {
-      if (attempt >= 3) throw e;
-      await sleep(2000 * attempt);
-    }
-  }
+  return post({ reference_system: 'Sol', filters, size, page: 0, ...(sort && { sort }) });
 }
 
 const toStation = (s, commodity, side) => {
@@ -70,24 +87,25 @@ const toStation = (s, commodity, side) => {
   };
 };
 
-async function previousShortlist() {
+async function previous(name) {
   try {
-    const r = await fetch(`${PAGES}data/shortlist.json`, { headers: { 'User-Agent': UA } });
-    if (!r.ok) return null;
-    const j = await r.json();
-    const ageH = (Date.now() - Date.parse(j.generatedAt)) / 36e5;
-    return ageH < SHORTLIST_MAX_AGE_H && j.commodities?.length ? j : null;
+    const r = await fetch(`${PAGES}data/${name}.json`, { headers: { 'User-Agent': UA } });
+    return r.ok ? await r.json() : null;
   } catch {
     return null;
   }
 }
 
+const out = (name, data) => writeFileSync(`public/data/${name}.json`, JSON.stringify(data));
+
+// ---------- shortlist (top spreads, rebuilt every few hours) and the history that feeds the watchlist ----------
+
 async function buildShortlist() {
   console.log('Building commodity shortlist');
   const stations = await search({ size: 20 });
   const names = new Set();
-  for (const s of stations) for (const m of s.market || []) if (!m.is_rare) names.add(m.commodity);
-  console.log(`  ${names.size} non-rare commodities discovered`);
+  for (const s of stations) for (const m of s.market || []) if (!m.is_rare && !SKIP_CATEGORIES.has(m.category)) names.add(m.commodity);
+  console.log(`  ${names.size} candidate commodities`);
   const ranked = [];
   for (const c of names) {
     const [b] = await search({ commodity: c, side: 'buy', size: 1 });
@@ -97,48 +115,117 @@ async function buildShortlist() {
     if (bp && sp && bp.price > 0) ranked.push({ c, spread: sp.price - bp.price });
   }
   ranked.sort((a, b) => b.spread - a.spread);
-  return { generatedAt: new Date().toISOString(), commodities: ranked.slice(0, TOP_COMMODITIES).map((r) => r.c) };
+  return {
+    shortlist: { generatedAt: new Date().toISOString(), commodities: ranked.slice(0, TOP_COMMODITIES).map((r) => r.c) },
+    spreads: Object.fromEntries(ranked.map((r) => [r.c, r.spread])),
+  };
 }
 
-async function previousWatch() {
-  try {
-    const r = await fetch(`${PAGES}data/watch.json`, { headers: { 'User-Agent': UA } });
-    return r.ok ? await r.json() : null;
-  } catch {
-    return null;
+// stats.json: per commodity, [hours-since-epoch, best spread] observations from the last STATS_DAYS.
+function updateStats(prev, spreads) {
+  const nowH = Math.floor(Date.now() / 36e5);
+  const cutoff = nowH - STATS_DAYS * 24;
+  const result = {};
+  for (const [c, obs] of Object.entries(prev?.spreads ?? {})) {
+    const kept = obs.filter(([h]) => h >= cutoff);
+    if (kept.length) result[c] = kept;
   }
+  for (const [c, spread] of Object.entries(spreads)) (result[c] ??= []).push([nowH, Math.round(spread)]);
+  return { generatedAt: new Date().toISOString(), spreads: result };
 }
 
-async function watchCommodities(extra) {
-  const names = new Set(extra);
-  for (const s of await search({ size: 50 })) {
-    for (const m of s.market || []) if (!m.is_rare && !WATCH_SKIP_CATEGORIES.has(m.category)) names.add(m.commodity);
-  }
-  return [...names].sort();
+const peakSpread = (stats, c) => Math.max(0, ...(stats?.spreads[c] ?? []).map(([, s]) => s));
+
+function watchCandidates(stats, shortlist) {
+  const set = new Set([...ALWAYS_WATCH, ...shortlist.commodities]);
+  for (const c of Object.keys(stats?.spreads ?? {})) if (peakSpread(stats, c) >= WATCH_MIN_SPREAD) set.add(c);
+  const always = new Set(ALWAYS_WATCH);
+  return [...set].sort((a, b) => Number(always.has(b)) - Number(always.has(a)) || peakSpread(stats, b) - peakSpread(stats, a)).slice(0, WATCH_MAX_COMMODITIES);
 }
 
-async function buildWatch(names) {
-  const commodities = {};
-  for (const c of names) {
-    const entry = { buy: { any: {}, L: {} }, sell: { any: {}, L: {} } };
-    for (const side of ['buy', 'sell']) {
-      for (const pad of ['any', 'L']) {
-        for (const tier of WATCH_TIERS) {
-          const rows = await search({ commodity: c, side, size: WATCH_PER_LIST, minStock: tier, largeOnly: pad === 'L', maxAgeDays: WATCH_MAX_AGE_DAYS });
-          entry[side][pad][tier] = rows.map((r) => toStation(r, c, side)).filter((r) => r && r.price > 0);
-        }
+// ---------- watchlist ----------
+
+async function watchEntry(c) {
+  const entry = { updated: new Date().toISOString() };
+  for (const side of ['buy', 'sell']) {
+    const stations = [];
+    const index = (s) => {
+      const i = stations.findIndex((x) => x.name === s.name && x.system === s.system);
+      return i >= 0 ? i : stations.push(s) - 1;
+    };
+    const stockOf = (s) => (side === 'buy' ? s.supply : s.demand);
+    const lists = { any: {}, L: {} };
+    for (const pad of ['any', 'L']) {
+      const byFloor = {};
+      for (const floor of WATCH_FLOORS) {
+        const rows = await search({ commodity: c, side, size: WATCH_QUERY_SIZE, minStock: floor, largeOnly: pad === 'L', maxAgeDays: WATCH_MAX_AGE_DAYS });
+        byFloor[floor] = rows.map((r) => toStation(r, c, side)).filter((s) => s && s.price > 0);
+      }
+      for (const tier of WATCH_TIERS) {
+        const source = tier === 0 ? byFloor[WATCH_FLOORS[0]] : byFloor[WATCH_FLOORS[1]];
+        lists[pad][tier] = source.filter((s) => stockOf(s) >= tier).slice(0, WATCH_PER_LIST).map(index);
       }
     }
-    commodities[c] = entry;
+    entry[side] = { stations, ...lists };
   }
-  return { generatedAt: new Date().toISOString(), commodities };
+  return entry;
 }
 
+async function buildWatch(candidates) {
+  const prev = await previous('watch');
+  const previousEntries = prev?.commodities ?? {};
+  const entries = Object.fromEntries(candidates.filter((c) => Array.isArray(previousEntries[c]?.buy?.stations)).map((c) => [c, previousEntries[c]]));
+  // Refresh the stalest commodities first, in proportion to the time since the last run (everything within ~an hour).
+  const elapsedMin = prev ? (Date.now() - Date.parse(prev.generatedAt)) / 6e4 : Infinity;
+  const budget = Math.min(candidates.length, Math.max(1, Math.ceil((candidates.length * elapsedMin) / WATCH_FULL_CYCLE_MIN)));
+  const due = [...candidates].sort((a, b) => Date.parse(entries[a]?.updated ?? 0) - Date.parse(entries[b]?.updated ?? 0)).slice(0, budget);
+  console.log(`Watchlist: ${candidates.length} commodities, refreshing ${due.length}`);
+  let failures = 0;
+  for (const c of due) {
+    try {
+      entries[c] = await watchEntry(c);
+      failures = 0;
+    } catch (e) {
+      console.warn(`  ${c}: ${e.message}`);
+      if (++failures >= 3) break; // Spansh unhappy: stop and keep what we have
+    }
+  }
+  return { generatedAt: new Date().toISOString(), commodities: entries };
+}
+
+// ---------- carriers (market entry per tracked carrier; progress of active trades) ----------
+
+async function buildCarriers() {
+  const carriers = {};
+  if (CARRIER_IDS.length) {
+    const rows = await post({ reference_system: 'Sol', filters: { name: { value: CARRIER_IDS } }, size: CARRIER_IDS.length + 5 });
+    for (const r of rows) {
+      if (!/carrier/i.test(r.type) || !CARRIER_IDS.includes(String(r.name).toUpperCase())) continue;
+      const market = {};
+      for (const m of r.market || []) if (m.supply > 0 || m.demand > 1) market[m.commodity] = { supply: m.supply, demand: m.demand };
+      carriers[String(r.name).toUpperCase()] = { name: r.name, system: r.system_name, updated: r.market_updated_at ?? null, market };
+    }
+  }
+  return { generatedAt: new Date().toISOString(), carriers };
+}
+
+// ---------- main ----------
+
 mkdirSync('public/data', { recursive: true });
-let shortlist = await previousShortlist();
-if (shortlist) console.log(`Reusing shortlist from ${shortlist.generatedAt}`);
-else shortlist = await buildShortlist();
-writeFileSync('public/data/shortlist.json', JSON.stringify(shortlist));
+const prevShortlist = await previous('shortlist');
+const shortlistAgeH = prevShortlist ? (Date.now() - Date.parse(prevShortlist.generatedAt)) / 36e5 : Infinity;
+let shortlist;
+let stats = await previous('stats');
+if (shortlistAgeH < SHORTLIST_MAX_AGE_H && prevShortlist.commodities?.length) {
+  shortlist = prevShortlist;
+  console.log(`Reusing shortlist from ${shortlist.generatedAt}`);
+} else {
+  const built = await buildShortlist();
+  shortlist = built.shortlist;
+  stats = updateStats(stats, built.spreads);
+}
+out('shortlist', shortlist);
+if (stats) out('stats', stats);
 
 const commodities = {};
 for (const c of shortlist.commodities) {
@@ -150,25 +237,19 @@ for (const c of shortlist.commodities) {
   console.log(`${c}: ${commodities[c].buy.length} buy / ${commodities[c].sell.length} sell`);
 }
 if (!Object.keys(commodities).length) throw new Error('No data produced');
+out('market', { generatedAt: new Date().toISOString(), commodities });
+console.log('Wrote market.json');
 
-// Watchlist data is rebuilt about hourly (hundreds of queries); other runs reuse the published copy.
-// A failure here must not block the main refresh.
-try {
-  const prev = await previousWatch();
-  const ageMin = prev ? (Date.now() - Date.parse(prev.generatedAt)) / 6e4 : Infinity;
-  if (ageMin < WATCH_REBUILD_MIN) {
-    console.log(`Reusing watch data from ${prev.generatedAt}`);
-    writeFileSync('public/data/watch.json', JSON.stringify(prev));
-  } else {
-    console.log('Building watch data');
-    const watch = await buildWatch(await watchCommodities(Object.keys(prev?.commodities ?? {})));
-    console.log(`  ${Object.keys(watch.commodities).length} commodities`);
-    writeFileSync('public/data/watch.json', JSON.stringify(watch));
+// Everything below is optional: a failure must not block the main refresh, so keep the published copy instead.
+async function optional(name, build) {
+  try {
+    out(name, await build());
+    console.log(`Wrote ${name}.json`);
+  } catch (e) {
+    console.warn(`${name} failed (${e.message}); keeping the previous copy if any`);
+    const prev = await previous(name);
+    if (prev) out(name, prev);
   }
-} catch (e) {
-  console.warn(`Watch data failed (${e.message}); keeping the previous copy if any`);
-  const prev = await previousWatch();
-  if (prev) writeFileSync('public/data/watch.json', JSON.stringify(prev));
 }
-writeFileSync('public/data/market.json', JSON.stringify({ generatedAt: new Date().toISOString(), commodities }));
-console.log('Wrote public/data/market.json');
+await optional('carriers', buildCarriers);
+await optional('watch', () => buildWatch(watchCandidates(stats, shortlist)));

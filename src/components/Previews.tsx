@@ -18,6 +18,7 @@ const INITIAL: Trade[] = [
   trade('a', 'Silver', station({ name: 'Bhadaba Hub', system: 'Bhadaba', price: 4500, supply: 58000 }), station({ name: 'Kinesis Port', system: 'Lave', price: 49000 }), 18000),
   trade('b', 'Gold', station({ name: 'Powell Hub', system: 'Wolf 359', price: 8800 }), station({ name: 'Jameson Memorial', system: 'Shinrarta Dezhra', price: 52000 }), 25000),
   trade('c', 'Tritium', station({ name: 'Ohm City', system: 'Alioth', price: 41900 }), station({ name: 'Cleve Hub', system: 'Eotienses', price: 60500 }), 20000),
+  trade('d', 'Palladium', station({ name: 'Old Outpost', system: 'Quiet', price: 13000 }), station({ name: 'Busy Port', system: 'Hub', price: 60000 }), 12000),
 ];
 
 const LIVE: Record<string, LiveStatus> = {
@@ -32,6 +33,8 @@ const LIVE: Record<string, LiveStatus> = {
     buy: { price: 8800, supply: 40000, updated: ago(20) },
     sell: { price: 52000, demand: 60000, updated: ago(20) },
   },
+  // station fell out of the top 30 and the watchlist data
+  d: { buyMissing: true, sell: { price: 61000, demand: 30000, updated: ago(15) }, carrierNote: 'Carrier progress unknown: set your carrier ID in Settings.' },
   // healthy, fully loaded and part-unloaded
   c: {
     buy: { price: 41900, supply: 30000, updated: ago(10) },

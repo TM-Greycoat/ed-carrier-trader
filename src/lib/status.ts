@@ -7,12 +7,18 @@ export interface LiveStatus {
   sell?: { price: number; demand: number; updated: string };
   // carrier's order book for the commodity; undefined = no recent carrier update (unknown)
   carrier?: { supply: number; demand: number; updated: string };
+  // station absent from every published list (top-30 routes and watchlist): current figures are unknown
+  buyMissing?: boolean;
+  sellMissing?: boolean;
+  carrierNote?: string; // why carrier progress is unknown (not configured, not tracked, ...)
 }
 
 export interface TradeState {
   loadPct: number | null; // null = unknown
   unloadPct: number | null;
   carrierUpdated: string | null;
+  unknown: { buy: boolean; sell: boolean };
+  carrierNote: string | null;
   bad: { buyPrice: boolean; supply: boolean; sellPrice: boolean; demand: boolean };
   warnings: string[];
 }
@@ -30,6 +36,8 @@ export function tradeState(t: Trade, live: LiveStatus | undefined): TradeState {
 
   const bad = { buyPrice: false, supply: false, sellPrice: false, demand: false };
   const warnings: string[] = [];
+  if (live?.buyMissing) warnings.push('Buy station is no longer in the latest price lists (outside the top 30 and the watchlist data), so its current price and supply are unknown. Check in game.');
+  if (live?.sellMissing) warnings.push('Sell station is no longer in the latest price lists (outside the top 30 and the watchlist data), so its current price and demand are unknown. Check in game.');
   if (live?.buy) {
     if (live.buy.price > t.buy.price) {
       bad.buyPrice = true;
@@ -54,6 +62,8 @@ export function tradeState(t: Trade, live: LiveStatus | undefined): TradeState {
     loadPct: c ? loaded / units : null,
     unloadPct: c ? unloaded / units : null,
     carrierUpdated: c?.updated ?? null,
+    unknown: { buy: !!live?.buyMissing, sell: !!live?.sellMissing },
+    carrierNote: live?.carrierNote ?? null,
     bad,
     warnings,
   };

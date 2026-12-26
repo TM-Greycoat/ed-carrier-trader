@@ -2,7 +2,8 @@ import type { MarketStation, Settings } from './types';
 import { ageHours } from './trades';
 
 // Fixed tiers: they match the queries the data pipeline makes (pipeline/build-data.mjs).
-export const STOCK_TIERS = [5000, 25000, 50000];
+export const STOCK_TIERS = [0, 10000, 25000, 50000]; // 0 = any
+export const stockLabel = (n: number) => (n === 0 ? 'Any' : `${n / 1000}k+`);
 
 export interface Watch {
   id: string;
@@ -13,10 +14,17 @@ export interface Watch {
   minStock: number; // supply for buy watches, demand for sell watches
 }
 
-type Lists = Record<string, MarketStation[]>;
+// Lists hold indices into `stations`, best price first.
+type Lists = Record<string, number[]>;
+interface WatchSide {
+  stations: MarketStation[];
+  any: Lists;
+  L: Lists;
+}
 export interface WatchEntry {
-  buy: { any: Lists; L: Lists };
-  sell: { any: Lists; L: Lists };
+  updated: string;
+  buy: WatchSide;
+  sell: WatchSide;
 }
 export interface WatchData {
   generatedAt: string;
@@ -30,8 +38,10 @@ export interface WatchResult {
 }
 
 export function evaluateWatch(w: Watch, data: WatchData | null, st: Settings, now = Date.now()): WatchResult {
-  const list = data?.commodities[w.commodity]?.[w.side][w.pad === 'L' ? 'L' : 'any'][w.minStock];
-  if (!list) return { matches: [], best: null, known: false };
+  const side = data?.commodities[w.commodity]?.[w.side];
+  const idx = side?.[w.pad === 'L' ? 'L' : 'any'][w.minStock];
+  if (!side || !idx) return { matches: [], best: null, known: false };
+  const list = idx.map((i) => side.stations[i]);
   const fresh = list.filter((s) => ageHours(s.updated, now) <= st.maxAgeDays * 24);
   const matches = fresh.filter((s) => (w.side === 'buy' ? s.price < w.threshold : s.price > w.threshold));
   return { matches, best: fresh[0] ?? null, known: true };

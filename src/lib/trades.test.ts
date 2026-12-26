@@ -71,8 +71,9 @@ describe('opportunityId', () => {
 });
 
 describe('evaluateWatch', () => {
-  const list = [st({ name: 'Cheap', price: 4000 }), st({ name: 'Mid', price: 4800 }), st({ name: 'Old', price: 3000, updated: '2025-12-01T00:00:00Z' })];
-  const wd: WatchData = { generatedAt: '', commodities: { Silver: { buy: { any: {}, L: { '25000': list } }, sell: { any: {}, L: {} } } } };
+  const stations = [st({ name: 'Cheap', price: 4000 }), st({ name: 'Mid', price: 4800 }), st({ name: 'Old', price: 3000, updated: '2025-12-01T00:00:00Z' })];
+  const side = { stations, any: {}, L: { '25000': [0, 1, 2] } };
+  const wd: WatchData = { generatedAt: '', commodities: { Silver: { updated: '', buy: side, sell: { stations: [], any: {}, L: {} } } } };
   const w: Watch = { id: '1', commodity: 'Silver', side: 'buy', threshold: 4500, pad: 'L', minStock: 25000 };
   it('returns fresh stations under the threshold', () => {
     const r = evaluateWatch(w, wd, DEFAULT_SETTINGS, now);
@@ -96,5 +97,19 @@ describe('tradeState', () => {
     expect(r.unloadPct).toBeCloseTo(0.5); // 600 loaded − 100 still in stock
     expect(r.bad).toMatchObject({ buyPrice: true, supply: true });
     expect(tradeState(t, undefined).loadPct).toBeNull();
+  });
+});
+
+describe('computeLive', () => {
+  it('flags stations missing from market and watch data, and falls back to watch data', async () => {
+    const { computeLive } = await import('./live');
+    const t = { ...newTrade(findOpportunities(data, DEFAULT_SETTINGS, now)[0], new Date(now)) };
+    const empty: MarketData = { generatedAt: '', commodities: { Gold: { buy: [], sell: [] } } };
+    const none = computeLive([t], empty, null, null, '')[t.id];
+    expect(none.buyMissing && none.sellMissing).toBe(true);
+    const watch: WatchData = { generatedAt: '', commodities: { Gold: { updated: '', sell: { stations: [], any: {}, L: {} }, buy: { stations: [t.buy], any: {}, L: {} } } } };
+    const viaWatch = computeLive([t], empty, watch, null, '')[t.id];
+    expect(viaWatch.buyMissing).toBe(false);
+    expect(viaWatch.sellMissing).toBe(true);
   });
 });
