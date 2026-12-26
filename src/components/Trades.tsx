@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import type { Settings, Trade } from '../lib/types';
-import { discordMessage } from '../lib/discord';
 import { tradeProfit } from '../lib/trades';
+import { discordMessage } from '../lib/discord';
 import { ageLabel, cr } from '../lib/format';
+import { Card, CopyButton, NumInput, TickIcon, TrashIcon } from './Card';
 
 interface Props {
   mode: 'active' | 'history';
@@ -10,20 +10,6 @@ interface Props {
   settings: Settings;
   onChange: (t: Trade) => void;
   onDelete: (id: string) => void;
-}
-
-export function CopyButton({ text, label }: { text: string; label: string }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      prompt('Copy this message:', text);
-    }
-    setDone(true);
-    setTimeout(() => setDone(false), 1500);
-  };
-  return <button onClick={copy}>{done ? 'Copied ✓' : label}</button>;
 }
 
 export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
@@ -36,17 +22,18 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
         const field = (label: string, key: 'units' | 'carrierBuyPrice' | 'carrierSellPrice') => (
           <label>
             {label}
-            <input type="number" inputMode="numeric" disabled={!edit} value={t[key]} onChange={(e) => onChange({ ...t, [key]: Number(e.target.value) })} />
+            <NumInput disabled={!edit} value={t[key]} onChange={(n) => onChange({ ...t, [key]: n })} />
           </label>
         );
         return (
-          <div className="card" key={t.id}>
-            <div className="row">
-              <strong>{t.commodity}</strong>
-              <span className="profit">{cr(p.total)}</span>
-            </div>
-            <div className="muted">{t.buy.name} ({t.buy.system}) → {t.sell.name} ({t.sell.system}) · {t.distanceLy.toFixed(1)} ly</div>
-            <div className="muted">Station buy {cr(t.buy.price)} · station sell {cr(t.sell.price)}</div>
+          <Card key={t.id} commodity={t.commodity} buy={t.buy} sell={t.sell} total={p.total}>
+            {edit && (
+              <div className="rec">
+                <h3>Recommended prices</h3>
+                <div>Load: {cr(t.buy.price + settings.minLoaderProfit)} ({cr(settings.minLoaderProfit)} profit)</div>
+                <div>Unload: {cr(t.sell.price - settings.minUnloaderProfit)} ({cr(settings.minUnloaderProfit)} profit)</div>
+              </div>
+            )}
             <div className="inputs">
               {field('Units (t)', 'units')}
               {field('Carrier buys at', 'carrierBuyPrice')}
@@ -57,20 +44,22 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
               <div><div className="muted">Carrier</div>{cr(p.carrier)}</div>
               <div><div className="muted">Unloader</div>{cr(p.unloader)}</div>
             </div>
-            {edit && (
-              <div className="row">
-                <CopyButton label="Copy load msg" text={discordMessage('load', t, settings)} />
-                <CopyButton label="Copy unload msg" text={discordMessage('unload', t, settings)} />
-              </div>
-            )}
             <div className="row muted">
-              <span>{mode === 'active' ? `started ${ageLabel(t.startedAt)} ago` : `completed ${new Date(t.completedAt!).toLocaleDateString()}`}</span>
-              <span>
-                {edit && <button onClick={() => onChange({ ...t, status: 'complete', completedAt: new Date().toISOString() })}>Complete</button>}{' '}
-                <button onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>Delete</button>
+              <span>{edit ? `started ${ageLabel(t.startedAt)} ago · ${t.distanceLy.toFixed(1)} ly` : `completed ${new Date(t.completedAt!).toLocaleDateString()} · ${t.distanceLy.toFixed(1)} ly`}</span>
+              <span className="actions">
+                {edit && <CopyButton label="Load" text={discordMessage('load', t, settings)} />}
+                {edit && <CopyButton label="Unload" text={discordMessage('unload', t, settings)} />}
+                {edit && (
+                  <button className="icon ok" aria-label="Complete trade" title="Complete" onClick={() => onChange({ ...t, status: 'complete', completedAt: new Date().toISOString() })}>
+                    <TickIcon />
+                  </button>
+                )}
+                <button className="icon del" aria-label="Delete trade" title="Delete" onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>
+                  <TrashIcon />
+                </button>
               </span>
             </div>
-          </div>
+          </Card>
         );
       })}
     </>

@@ -6,9 +6,8 @@ import { Opportunities } from './components/Opportunities';
 import { Trades } from './components/Trades';
 import { SettingsView } from './components/SettingsView';
 import { About } from './components/About';
-import { Designs } from './components/Designs';
 
-type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about' | 'designs';
+type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
@@ -43,7 +42,6 @@ export function App() {
     ['history', 'History'],
     ['settings', 'Settings'],
     ['about', 'About'],
-    ['designs', 'Designs (temp)'],
   ];
 
   return (
@@ -64,7 +62,6 @@ export function App() {
         {tab === 'active' && <Trades mode="active" settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'history' && <Trades mode="history" settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} onImport={(s, t) => { setSettings(s); setTrades(t); }} />}
-        {tab === 'designs' && <Designs />}
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>
     </>
