@@ -20,29 +20,17 @@ input, select { background:#0b0d12; color:var(--fg); border:1px solid #2a3142; b
 .age.fresh { color:#4ade80; } .age.ok { color:#facc15; } .age.stale { color:#f87171; } .age { font-size:12px; }
 a { color:var(--acc); }
 
-/* --- temporary design previews --- */
-section h2 { margin-top:18px; }
+/* --- cards (style A) --- */
 small { display:block; color:var(--mut); font-size:12px; }
-.dA, .dB, .dC, .dD { margin-bottom:10px; }
-.dA { background:var(--card); border-radius:8px; padding:10px; }
-.dA .hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
-.dA .pill { background:#14532d; color:#4ade80; padding:2px 10px; border-radius:99px; font-weight:600; }
-.dA .leg { display:grid; grid-template-columns:44px 1fr auto; gap:8px; padding:8px; margin:4px 0; border-radius:6px; background:#0f131b; border-left:4px solid; }
-.dA .leg.buy { border-color:#38bdf8; } .dA .leg.sell { border-color:#4ade80; }
-.dA .leg b { font-size:11px; color:var(--mut); align-self:center; } .dA .r { text-align:right; }
-.dA .total { text-align:right; color:#4ade80; font-weight:700; margin:6px 0; }
-.dB { background:linear-gradient(160deg,#1a1f2c,#12151d); border-radius:12px; padding:14px; }
-.dB .big { font-size:26px; font-weight:800; color:#4ade80; } .dB .big small { display:inline; font-size:13px; font-weight:400; }
-.dB .title { color:var(--acc); margin-bottom:8px; font-weight:600; }
-.dB .line { border-left:2px dashed #3a4256; margin-left:6px; padding-left:16px; }
-.dB .node { position:relative; margin:10px 0; } .dB .node i { position:absolute; left:-24px; top:3px; width:14px; height:14px; border-radius:50%; background:#38bdf8; } .dB .node i.end { background:#4ade80; }
-.dC { border-radius:10px; overflow:hidden; background:var(--card); }
-.dC .hd { display:flex; justify-content:space-between; padding:8px 12px; background:linear-gradient(90deg,var(--acc),#b34700); color:#000; font-weight:700; }
-.dC .body { padding:10px 12px; } .dC .half label { font-size:11px; color:var(--acc); } .dC .half b { display:block; }
-.dC .arrow { text-align:center; color:var(--acc); font-size:20px; margin:4px 0; } .dC .arrow small { display:inline; margin-left:6px; }
-.dC .chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; } .dC .chips span { background:#232a3a; border-radius:99px; padding:2px 8px; font-size:11px; }
-.dC .chips .fresh { color:#4ade80; } .dC .chips .ok { color:#facc15; } .dC .chips .stale { color:#f87171; }
-.dD { border:1px solid var(--acc); padding:8px; font-family:ui-monospace,monospace; background:#0d0f14; clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px)); }
-.dD .hd, .dD .ft { display:flex; justify-content:space-between; color:var(--acc); letter-spacing:.08em; }
-.dD table { width:100%; border-collapse:collapse; margin:6px 0; } .dD td, .dD th { padding:4px; border-top:1px solid #2a3142; text-align:left; font-size:13px; vertical-align:top; } .dD th { color:var(--mut); font-size:11px; }
-.dD .ft { color:#4ade80; }
+.card .hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+.pill { background:#14532d; color:#4ade80; padding:2px 10px; border-radius:99px; font-weight:600; }
+.leg { display:grid; grid-template-columns:44px 1fr auto; gap:8px; padding:8px; margin:4px 0; border-radius:6px; background:#0f131b; border-left:4px solid; }
+.leg.buy { border-color:#38bdf8; } .leg.sell { border-color:#4ade80; }
+.leg b { font-size:11px; color:var(--mut); align-self:center; } .leg .r { text-align:right; }
+.total { text-align:right; color:#4ade80; font-weight:700; margin:6px 0; }
+.rec { background:#0f131b; border-radius:6px; padding:6px 8px; margin:6px 0; font-size:13px; }
+.rec h3 { margin:0 0 2px; font-size:11px; color:var(--acc); text-transform:uppercase; letter-spacing:.05em; }
+.actions { display:flex; gap:6px; align-items:center; }
+.icon { display:inline-flex; align-items:center; gap:4px; }
+.icon svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.icon.ok { color:#4ade80; } .icon.del { color:#f87171; }
