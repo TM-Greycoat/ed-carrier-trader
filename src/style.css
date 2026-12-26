@@ -8,7 +8,7 @@ nav { display:flex; gap:4px; overflow-x:auto; }
 button, .btn { background:#222836; color:var(--fg); border:0; border-radius:6px; padding:6px 10px; font:inherit; cursor:pointer; }
 nav button.on { background:var(--acc); color:#000; }
 main { padding:12px; max-width:900px; margin:auto; }
-.card { background:var(--card); border-radius:8px; padding:10px; margin-bottom:10px; }
+.card { background:var(--card); border:1px solid #2f3a52; border-radius:8px; padding:10px; margin-bottom:10px; }
 .row { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:4px 0; }
 .cols, .cols3 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:6px 0; }
 .cols3 { grid-template-columns:repeat(3,1fr); }

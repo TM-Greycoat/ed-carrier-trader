@@ -27,19 +27,19 @@ function Match({ s, side }: { s: MarketStation; side: 'buy' | 'sell' }) {
   );
 }
 
-function AddWatch({ commodities, data, onAdd }: { commodities: string[]; data: WatchData | null; onAdd: (w: Watch) => void }) {
-  const [commodity, setCommodity] = useState(commodities.includes('Silver') ? 'Silver' : commodities[0] ?? '');
-  const [side, setSide] = useState<'buy' | 'sell'>('buy');
-  const [threshold, setThreshold] = useState(0);
-  const [pad, setPad] = useState<'L' | 'M'>('L');
-  const [minStock, setMinStock] = useState(STOCK_TIERS[0]);
+function WatchForm({ commodities, data, initial, onSave, onCancel }: { commodities: string[]; data: WatchData | null; initial?: Watch; onSave: (w: Watch) => void; onCancel: () => void }) {
+  const [commodity, setCommodity] = useState(initial?.commodity ?? (commodities.includes('Silver') ? 'Silver' : commodities[0] ?? ''));
+  const [side, setSide] = useState<'buy' | 'sell'>(initial?.side ?? 'buy');
+  const [threshold, setThreshold] = useState(initial?.threshold ?? 0);
+  const [pad, setPad] = useState<'L' | 'M'>(initial?.pad ?? 'L');
+  const [minStock, setMinStock] = useState(initial?.minStock ?? STOCK_TIERS[0]);
   const best = evaluateWatch({ id: '', commodity, side, threshold, pad, minStock }, data, { maxAgeDays: 3 } as Settings).best;
   return (
     <div className="card form">
-      <strong>New watch</strong>
+      <strong>{initial ? `Edit watch` : 'New watch'}</strong>
       <label>Commodity
         <select value={commodity} onChange={(e) => setCommodity(e.target.value)} disabled={!commodities.length}>
-          {commodities.map((c) => <option key={c}>{c}</option>)}
+          {[...new Set([...commodities, commodity])].sort().map((c) => <option key={c}>{c}</option>)}
         </select>
       </label>
       <label>Alert when
@@ -60,9 +60,9 @@ function AddWatch({ commodities, data, onAdd }: { commodities: string[]; data: W
       </label>
       <p className="hint">Surface stations, rare goods and mined-only minerals are excluded.</p>
       <div className="row">
-        <span />
+        <button onClick={onCancel}>Cancel</button>
         <button style={{ background: 'var(--acc)', color: '#000' }} disabled={!commodity || !threshold}
-          onClick={() => { onAdd({ id: `${Date.now()}`, commodity, side, threshold, pad, minStock }); setThreshold(0); }}>Add watch</button>
+          onClick={() => onSave({ id: initial?.id ?? `${Date.now()}`, commodity, side, threshold, pad, minStock })}>{initial ? 'Save' : 'Add watch'}</button>
       </div>
     </div>
   );
@@ -70,11 +70,21 @@ function AddWatch({ commodities, data, onAdd }: { commodities: string[]; data: W
 
 export function Watchlist({ watches, data, settings, onChange }: Props) {
   const commodities = Object.keys(data?.commodities ?? {}).sort();
+  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
   return (
     <>
-      <p className="muted">{data ? `Watch data generated ${ageLabel(data.generatedAt)} ago (rebuilt about hourly).` : 'Watch data is not available yet.'}</p>
+      <div className="row">
+        <p className="muted">{data ? `Watch data generated ${ageLabel(data.generatedAt)} ago (rebuilt about hourly).` : 'Watch data is not available yet.'}</p>
+        <button className="icon" aria-label="Add watch" title="Add watch" onClick={() => { setAdding(!adding); setEditing(null); }}>+</button>
+      </div>
+      {adding && <WatchForm commodities={commodities} data={data} onCancel={() => setAdding(false)} onSave={(w) => { onChange([...watches, w]); setAdding(false); }} />}
       {watches.map((w) => {
         const r = evaluateWatch(w, data, settings);
+        if (editing === w.id) {
+          return <WatchForm key={w.id} commodities={commodities} data={data} initial={w} onCancel={() => setEditing(null)}
+            onSave={(n) => { onChange(watches.map((x) => (x.id === w.id ? n : x))); setEditing(null); }} />;
+        }
         return (
           <div className="card" key={w.id}>
             <div className="watch">
@@ -91,13 +101,15 @@ export function Watchlist({ watches, data, settings, onChange }: Props) {
             {!r.matches.length && r.best && <p className="muted">Best now: {cr(r.best.price)} at {r.best.name}, {r.best.system}</p>}
             <div className="row">
               <span />
+              <span className="actions">
+                <button className="icon" aria-label="Edit watch" title="Edit" onClick={() => { setEditing(w.id); setAdding(false); }}>✎</button>
               <ConfirmButton question="Delete watch?" className="del" label="Delete watch" icon={<TrashIcon />} onConfirm={() => onChange(watches.filter((x) => x.id !== w.id))} />
+              </span>
             </div>
           </div>
         );
       })}
-      {!watches.length && <p>No watches yet. Add one below.</p>}
-      <AddWatch commodities={commodities} data={data} onAdd={(w) => onChange([...watches, w])} />
+      {!watches.length && <p>No watches yet. Tap + to add one.</p>}
     </>
   );
 }
