@@ -6,12 +6,21 @@ import { Opportunities } from './components/Opportunities';
 import { Trades } from './components/Trades';
 import { SettingsView } from './components/SettingsView';
 import { About } from './components/About';
+import { Designs } from './components/Designs';
 
-type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about';
+type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about' | 'designs';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
   const [settings, setSettings] = useLocal<Settings>('settings', DEFAULT_SETTINGS);
+  // migrate the old "registration" field
+  useEffect(() => {
+    const old = (settings as unknown as { carrierRegistration?: string }).carrierRegistration;
+    if (old !== undefined) {
+      const { carrierRegistration: _drop, ...rest } = settings as Settings & { carrierRegistration?: string };
+      setSettings({ ...rest, carrierId: rest.carrierId || old });
+    }
+  }, [settings, setSettings]);
   const [trades, setTrades] = useLocal<Trade[]>('trades', []);
   const [data, setData] = useState<MarketData | null>(null);
   const [error, setError] = useState('');
@@ -34,12 +43,13 @@ export function App() {
     ['history', 'History'],
     ['settings', 'Settings'],
     ['about', 'About'],
+    ['designs', 'Designs (temp)'],
   ];
 
   return (
     <>
       <header>
-        <h1>{settings.carrierName || 'Carrier Trader'}{settings.carrierRegistration && <small> {settings.carrierRegistration}</small>}</h1>
+        <h1>{settings.carrierName || 'Carrier Trader'}{settings.carrierId && <small> {settings.carrierId}</small>}</h1>
         <nav>
           {tabs.map(([k, l]) => (
             <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
@@ -51,9 +61,10 @@ export function App() {
           <Opportunities data={data} error={error} opps={opps} settings={settings} onReload={load}
             onSelect={(t) => { setTrades((p) => [t, ...p]); setTab('active'); }} />
         )}
-        {tab === 'active' && <Trades mode="active" trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
-        {tab === 'history' && <Trades mode="history" trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
+        {tab === 'active' && <Trades mode="active" settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
+        {tab === 'history' && <Trades mode="history" settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} onImport={(s, t) => { setSettings(s); setTrades(t); }} />}
+        {tab === 'designs' && <Designs />}
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>
     </>

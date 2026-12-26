@@ -8,10 +8,10 @@ interface Props {
 }
 
 export function SettingsView({ settings, trades, onChange, onImport }: Props) {
-  const text = (label: string, key: 'carrierName' | 'carrierRegistration') => (
+  const text = (label: string, key: 'carrierName' | 'carrierId') => (
     <label>{label}<input value={settings[key]} onChange={(e) => onChange({ ...settings, [key]: e.target.value })} /></label>
   );
-  const number = (label: string, key: Exclude<keyof Settings, 'carrierName' | 'carrierRegistration' | 'padSize'>) => (
+  const number = (label: string, key: Exclude<keyof Settings, 'carrierName' | 'carrierId' | 'padSize'>) => (
     <label>{label}<input type="number" inputMode="numeric" value={settings[key]} onChange={(e) => onChange({ ...settings, [key]: Number(e.target.value) })} /></label>
   );
   const exportData = () => {
@@ -32,7 +32,7 @@ export function SettingsView({ settings, trades, onChange, onImport }: Props) {
     <div className="card form">
       <h2>Carrier</h2>
       {text('Name', 'carrierName')}
-      {text('Registration', 'carrierRegistration')}
+      {text('Carrier ID', 'carrierId')}
       {number('Capacity (t)', 'carrierCapacity')}
       <h2>Trade</h2>
       {number('Max buy→sell distance (ly)', 'radiusLy')}

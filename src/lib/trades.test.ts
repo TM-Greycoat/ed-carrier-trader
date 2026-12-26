@@ -41,3 +41,13 @@ describe('trades', () => {
     expect(p.total).toBe((50000 - 9000) * 25000);
   });
 });
+
+describe('discord', () => {
+  it('formats load/unload messages', async () => {
+    const { discordMessage } = await import('./discord');
+    const t = newTrade(findOpportunities(data, DEFAULT_SETTINGS, now)[0], DEFAULT_SETTINGS);
+    const c = { carrierName: 'Foo', carrierId: 'ABC-123' };
+    expect(discordMessage('load', t, c)).toBe('**Foo (ABC-123)** is loading **Gold** from **B** (L pads) in **A**. 10k/unit profit, 25k units');
+    expect(discordMessage('unload', { ...t, units: 17500 }, c)).toBe('**Foo (ABC-123)** is unloading **Gold** to **U** (L pads) in **U**. 10k/unit profit, 17.5k units');
+  });
+});

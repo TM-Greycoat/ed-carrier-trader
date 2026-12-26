@@ -26,7 +26,7 @@ export interface MarketData {
 
 export interface Settings {
   carrierName: string;
-  carrierRegistration: string;
+  carrierId: string;
   carrierCapacity: number;
   radiusLy: number;
   minLoaderProfit: number; // cr per tonne
@@ -38,7 +38,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   carrierName: '',
-  carrierRegistration: '',
+  carrierId: '',
   carrierCapacity: 25000,
   radiusLy: 500,
   minLoaderProfit: 10000,

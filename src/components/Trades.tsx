@@ -1,15 +1,32 @@
-import type { Trade } from '../lib/types';
+import { useState } from 'react';
+import type { Settings, Trade } from '../lib/types';
+import { discordMessage } from '../lib/discord';
 import { tradeProfit } from '../lib/trades';
 import { ageLabel, cr } from '../lib/format';
 
 interface Props {
   mode: 'active' | 'history';
   trades: Trade[];
+  settings: Settings;
   onChange: (t: Trade) => void;
   onDelete: (id: string) => void;
 }
 
-export function Trades({ mode, trades, onChange, onDelete }: Props) {
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      prompt('Copy this message:', text);
+    }
+    setDone(true);
+    setTimeout(() => setDone(false), 1500);
+  };
+  return <button onClick={copy}>{done ? 'Copied ✓' : label}</button>;
+}
+
+export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
   if (!trades.length) return <p>{mode === 'active' ? 'No active trades. Select one from the Trades tab.' : 'No completed trades yet.'}</p>;
   return (
     <>
@@ -40,6 +57,12 @@ export function Trades({ mode, trades, onChange, onDelete }: Props) {
               <div><div className="muted">Carrier</div>{cr(p.carrier)}</div>
               <div><div className="muted">Unloader</div>{cr(p.unloader)}</div>
             </div>
+            {edit && (
+              <div className="row">
+                <CopyButton label="Copy load msg" text={discordMessage('load', t, settings)} />
+                <CopyButton label="Copy unload msg" text={discordMessage('unload', t, settings)} />
+              </div>
+            )}
             <div className="row muted">
               <span>{mode === 'active' ? `started ${ageLabel(t.startedAt)} ago` : `completed ${new Date(t.completedAt!).toLocaleDateString()}`}</span>
               <span>
