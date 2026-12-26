@@ -12,12 +12,16 @@ type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about';
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
   const [settings, setSettings] = useLocal<Settings>('settings', DEFAULT_SETTINGS);
-  // migrate the old "registration" field
+  // migrate renamed settings (registration -> carrierId, minStock -> minSupply/minDemand)
   useEffect(() => {
-    const old = (settings as unknown as { carrierRegistration?: string }).carrierRegistration;
-    if (old !== undefined) {
-      const { carrierRegistration: _drop, ...rest } = settings as Settings & { carrierRegistration?: string };
-      setSettings({ ...rest, carrierId: rest.carrierId || old });
+    const old = settings as Settings & { carrierRegistration?: string; minStock?: number };
+    if (old.carrierRegistration !== undefined || old.minStock !== undefined) {
+      const { carrierRegistration, minStock, ...rest } = old;
+      setSettings({
+        ...rest,
+        carrierId: rest.carrierId || carrierRegistration || '',
+        ...(minStock !== undefined && { minSupply: minStock, minDemand: minStock }),
+      });
     }
   }, [settings, setSettings]);
   const [trades, setTrades] = useLocal<Trade[]>('trades', []);
@@ -56,7 +60,7 @@ export function App() {
       </header>
       <main>
         {tab === 'opps' && (
-          <Opportunities data={data} error={error} opps={opps} settings={settings} onReload={load}
+          <Opportunities onSettings={setSettings} data={data} error={error} opps={opps} settings={settings} onReload={load}
             onSelect={(t) => { setTrades((p) => [t, ...p]); setTab('active'); }} />
         )}
         {tab === 'active' && <Trades mode="active" settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}

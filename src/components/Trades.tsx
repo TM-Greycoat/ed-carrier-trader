@@ -2,7 +2,7 @@ import type { Settings, Trade } from '../lib/types';
 import { tradeProfit } from '../lib/trades';
 import { discordMessage } from '../lib/discord';
 import { ageLabel, cr } from '../lib/format';
-import { Card, CopyButton, NumInput, TickIcon, TrashIcon } from './Card';
+import { Card, CopyButton, NumInput, TickIcon, TrashIcon, UndoIcon } from './Card';
 
 interface Props {
   mode: 'active' | 'history';
@@ -19,6 +19,9 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
       {trades.map((t) => {
         const p = tradeProfit(t);
         const edit = mode === 'active';
+        const clamp = (n: number) => Math.min(30000, Math.max(10000, n));
+        const loadProfit = clamp(t.loadProfit ?? settings.minLoaderProfit);
+        const unloadProfit = clamp(t.unloadProfit ?? settings.minUnloaderProfit);
         const field = (label: string, key: 'units' | 'carrierBuyPrice' | 'carrierSellPrice') => (
           <label>
             {label}
@@ -26,12 +29,20 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
           </label>
         );
         return (
-          <Card key={t.id} commodity={t.commodity} buy={t.buy} sell={t.sell} total={p.total}>
+          <Card key={t.id} commodity={t.commodity} buy={t.buy} sell={t.sell} total={p.total} distanceLy={t.distanceLy}>
             {edit && (
               <div className="rec">
                 <h3>Recommended prices</h3>
-                <div>Load: {cr(t.buy.price + settings.minLoaderProfit)} ({cr(settings.minLoaderProfit)} profit)</div>
-                <div>Unload: {cr(t.sell.price - settings.minUnloaderProfit)} ({cr(settings.minUnloaderProfit)} profit)</div>
+                <div>Load: {cr(t.buy.price + loadProfit)} ({cr(loadProfit)} profit)</div>
+                <div className="slider">
+                  <input type="range" min={10000} max={30000} step={1000} value={loadProfit} aria-label="Loader profit per tonne"
+                    onChange={(e) => onChange({ ...t, loadProfit: Number(e.target.value), carrierBuyPrice: t.buy.price + Number(e.target.value) })} />
+                </div>
+                <div>Unload: {cr(t.sell.price - unloadProfit)} ({cr(unloadProfit)} profit)</div>
+                <div className="slider">
+                  <input type="range" min={10000} max={30000} step={1000} value={unloadProfit} aria-label="Unloader profit per tonne"
+                    onChange={(e) => onChange({ ...t, unloadProfit: Number(e.target.value), carrierSellPrice: t.sell.price - Number(e.target.value) })} />
+                </div>
               </div>
             )}
             <div className="inputs">
@@ -45,13 +56,18 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
               <div><div className="muted">Unloader</div>{cr(p.unloader)}</div>
             </div>
             <div className="row muted">
-              <span>{edit ? `started ${ageLabel(t.startedAt)} ago · ${t.distanceLy.toFixed(1)} ly` : `completed ${new Date(t.completedAt!).toLocaleDateString()} · ${t.distanceLy.toFixed(1)} ly`}</span>
+              <span>{edit ? `started ${ageLabel(t.startedAt)} ago` : `completed ${new Date(t.completedAt!).toLocaleDateString()}`}</span>
               <span className="actions">
                 {edit && <CopyButton label="Load" text={discordMessage('load', t, settings)} />}
                 {edit && <CopyButton label="Unload" text={discordMessage('unload', t, settings)} />}
                 {edit && (
-                  <button className="icon ok" aria-label="Complete trade" title="Complete" onClick={() => onChange({ ...t, status: 'complete', completedAt: new Date().toISOString() })}>
+                  <button className="icon ok" aria-label="Complete trade" title="Complete" onClick={() => confirm('Mark this trade as complete?') && onChange({ ...t, status: 'complete', completedAt: new Date().toISOString() })}>
                     <TickIcon />
+                  </button>
+                )}
+                {!edit && (
+                  <button className="icon" aria-label="Restore to active trades" title="Restore" onClick={() => onChange({ ...t, status: 'active', completedAt: undefined })}>
+                    <UndoIcon />
                   </button>
                 )}
                 <button className="icon del" aria-label="Delete trade" title="Delete" onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>

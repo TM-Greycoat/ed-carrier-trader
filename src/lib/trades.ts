@@ -17,8 +17,8 @@ export function findOpportunities(data: MarketData, st: Settings, now = Date.now
   const out: Opportunity[] = [];
   const minSpread = st.minLoaderProfit + st.minUnloaderProfit;
   for (const [commodity, { buy, sell }] of Object.entries(data.commodities)) {
-    const buys = buy.filter((s) => stationOk(s, st, now) && s.supply >= st.minStock);
-    const sells = sell.filter((s) => stationOk(s, st, now) && s.demand >= st.minStock);
+    const buys = buy.filter((s) => stationOk(s, st, now) && s.supply >= st.minSupply);
+    const sells = sell.filter((s) => stationOk(s, st, now) && s.demand >= st.minDemand);
     for (const b of buys) {
       for (const s of sells) {
         const spread = s.price - b.price;
@@ -51,6 +51,8 @@ export function newTrade(o: Opportunity, st: Settings, now = new Date()): Trade 
     sell: o.sell,
     distanceLy: o.distanceLy,
     units: o.units,
+    loadProfit: st.minLoaderProfit,
+    unloadProfit: st.minUnloaderProfit,
     carrierBuyPrice: o.buy.price + st.minLoaderProfit,
     carrierSellPrice: o.sell.price - st.minUnloaderProfit,
     status: 'active',

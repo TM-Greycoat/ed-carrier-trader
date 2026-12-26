@@ -1,7 +1,7 @@
 import type { MarketData, Opportunity, Settings, Trade } from '../lib/types';
 import { newTrade } from '../lib/trades';
 import { ageLabel, num } from '../lib/format';
-import { Card } from './Card';
+import { Card, NumInput } from './Card';
 
 interface Props {
   data: MarketData | null;
@@ -10,11 +10,35 @@ interface Props {
   settings: Settings;
   onReload: () => void;
   onSelect: (t: Trade) => void;
+  onSettings: (s: Settings) => void;
 }
 
-export function Opportunities({ data, error, opps, settings, onReload, onSelect }: Props) {
+export function Opportunities({ data, error, opps, settings, onReload, onSelect, onSettings }: Props) {
+  const num_ = (label: string, key: 'radiusLy' | 'minLoaderProfit' | 'minUnloaderProfit' | 'minSupply' | 'minDemand' | 'maxAgeDays') => (
+    <label>{label}<NumInput value={settings[key]} onChange={(n) => onSettings({ ...settings, [key]: n })} /></label>
+  );
   return (
     <>
+      <details className="filters">
+        <summary>Trade filters</summary>
+        <div className="card">
+          <div className="grid">
+            {num_('Max buy→sell distance (ly)', 'radiusLy')}
+            {num_('Max data age (days)', 'maxAgeDays')}
+            {num_('Min loader profit (cr/t)', 'minLoaderProfit')}
+            {num_('Min unloader profit (cr/t)', 'minUnloaderProfit')}
+            {num_('Min supply (t)', 'minSupply')}
+            {num_('Min demand (t)', 'minDemand')}
+          </div>
+          <label style={{ marginTop: 8 }}>Landing pads (M includes L)
+            <span className="seg">
+              {(['L', 'M'] as const).map((p) => (
+                <button key={p} className={settings.padSize === p ? 'on' : ''} onClick={() => onSettings({ ...settings, padSize: p })}>{p}</button>
+              ))}
+            </span>
+          </label>
+        </div>
+      </details>
       <p className="muted">
         {data ? `Data generated ${ageLabel(data.generatedAt)} ago · ` : ''}
         {data ? `${opps.length} routes` : ''} <button onClick={onReload}>Refresh</button>
@@ -22,9 +46,9 @@ export function Opportunities({ data, error, opps, settings, onReload, onSelect 
       {error && <p className="err">{error}</p>}
       {!data && !error && <p>Loading…</p>}
       {opps.slice(0, 100).map((o) => (
-        <Card key={o.id} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit}>
+        <Card key={o.id} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit} distanceLy={o.distanceLy}>
           <div className="row muted">
-            <span>{o.distanceLy.toFixed(1)} ly · {num(o.units)} t</span>
+            <span>{num(o.units)} t</span>
             <button onClick={() => onSelect(newTrade(o, settings))}>Select</button>
           </div>
         </Card>
