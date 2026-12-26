@@ -294,12 +294,16 @@ The repo is private on a free GitHub plan, where GitHub Pages isn't available (a
 
 **Conclusion:** without the carrier's and station's real in-system coordinates the geometry cannot be computed; any answer would be a guess, and a wrong "clear/occluded" is worse than none. Bodies also need per-system data (one large request per system) which adds API load for little reliable value. **Do not implement.** A cheap, honest alternative is to show, for each station, which body it orbits and its distance from arrival so the pilot can judge. Revisit only if Frontier publishes carrier coordinates.
 
-## 10. Planned: alerts, watchlist and live trade status
+## 10. Watchlist, alerts and live trade status
 
-The pipeline publishes one static `market.json`, built by Actions without knowledge of any user's carrier, trades or watches (all local-only). Features that need *specific* data therefore need a small lookup layer. Options under consideration:
+**Decisions:** occlusion is dropped (§9). Background push notifications are dropped; the Watchlist tab shows a bell icon when any watch has matches.
 
-1. **Config-driven pipeline (single user):** the pipeline reads a committed file listing the carrier callsign, active-trade stations and watched commodities. Simple and no extra infrastructure, but the user must edit the repo.
-2. **Caching Worker proxy (recommended for multiple users):** the existing Cloudflare Worker gains a `fetch` handler that answers whitelisted lookups (carrier by callsign, station by name, commodity watch search) from Spansh with CORS headers and a 15-minute server-side cache, so Spansh sees at most one request per key per 15 minutes regardless of how many people use the app.
-3. **Broaden `market.json`:** include more stations and commodities. No new calls per user, but the file grows and still cannot cover arbitrary carriers.
+**Watchlist data (local-only approach).** The pipeline cannot know a user's watches, so it publishes a representative `watch.json`: for every non-rare commodity outside the *Minerals* (mined-only) and *Salvage* categories, the best 5 stations (lowest buy / highest sell price, data ≤ 3 days old, bubble only) for each combination the app offers:
 
-**Notifications:** in-app alerts (evaluated when the app is opened/refreshed, shown as a badge) are small. True background push alerts require Web Push: a service-worker push handler, VAPID keys, subscription storage (Workers KV) and watch rules stored server-side, so they are a significant addition and break the local-only design.
+- side: buy / sell (2)
+- pad: any or large (2) – Spansh can only filter on "has a large pad"
+- minimum supply/demand tier: 5,000 / 25,000 / 50,000 t (3)
+
+That is 12 queries per commodity; at roughly 70 commodities, ~840 queries per rebuild. The rebuild runs about **hourly** (other 15-minute runs reuse the published copy, like the shortlist), i.e. ~0.25 requests/second averaged over the hour, on top of the ~50 queries of the regular refresh. The app evaluates each watch against this file; thresholds, pad and tiers outside the offered values are not possible by design (the create form uses fixed drop-downs).
+
+**Live trade status (progress/warnings).** The UI is built (`Trades` takes optional live data) but not yet wired to data. Needs, per active trade: current price/supply/demand at the two stations and the carrier's own market entry. Carrier lookups by callsign in the Spansh station search are being verified (the first spike attempt returned HTTP 400; see the second spike). Options for feeding it without per-user backend: widen `market.json`, or a caching Worker lookup.
