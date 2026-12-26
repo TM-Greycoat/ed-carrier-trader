@@ -8,12 +8,13 @@ interface Props {
   error: string;
   opps: Opportunity[];
   settings: Settings;
+  activeIds: Set<string>;
   onReload: () => void;
   onSelect: (t: Trade) => void;
   onSettings: (s: Settings) => void;
 }
 
-export function Opportunities({ data, error, opps, settings, onReload, onSelect, onSettings }: Props) {
+export function Opportunities({ data, error, opps, settings, activeIds, onReload, onSelect, onSettings }: Props) {
   const num_ = (label: string, key: 'radiusLy' | 'minSupply' | 'minDemand' | 'maxAgeDays') => (
     <label>{label}<NumInput value={settings[key]} onChange={(n) => onSettings({ ...settings, [key]: n })} /></label>
   );
@@ -43,14 +44,17 @@ export function Opportunities({ data, error, opps, settings, onReload, onSelect,
       </p>
       {error && <p className="err">{error}</p>}
       {!data && !error && <p>Loading…</p>}
-      {opps.slice(0, 100).map((o) => (
-        <Card key={o.id} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit} distanceLy={o.distanceLy}>
-          <div className="row muted">
-            <span>{num(o.units)} t</span>
-            <button onClick={() => onSelect(newTrade(o))}>Select</button>
-          </div>
-        </Card>
-      ))}
+      {opps.slice(0, 100).map((o) => {
+        const dup = activeIds.has(o.id);
+        return (
+          <Card key={o.id} className={dup ? 'dup' : undefined} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit} distanceLy={o.distanceLy}>
+            <div className="row muted">
+              <span>{num(o.units)} t</span>
+              <button disabled={dup} onClick={() => onSelect(newTrade(o))}>{dup ? 'Already active' : 'Select'}</button>
+            </div>
+          </Card>
+        );
+      })}
       {data && opps.length === 0 && <p>No routes match your settings. Try lowering the minimum profit/stock or raising the max data age.</p>}
     </>
   );

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocal } from './lib/storage';
 import { DEFAULT_SETTINGS, normalizeSettings, type MarketData, type Settings, type Trade } from './lib/types';
-import { findOpportunities } from './lib/trades';
+import { findOpportunities, opportunityId } from './lib/trades';
 import { Opportunities } from './components/Opportunities';
 import { Trades } from './components/Trades';
 import { SettingsView } from './components/SettingsView';
 import { About } from './components/About';
+import { Previews } from './components/Previews';
 
-type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about';
+type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about' | 'previews';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
@@ -33,6 +34,7 @@ export function App() {
 
   const opps = useMemo(() => (data ? findOpportunities(data, settings) : []), [data, settings]);
   const active = trades.filter((t) => t.status === 'active');
+  const activeIds = new Set(active.map(opportunityId));
   const done = trades.filter((t) => t.status === 'complete');
   const tabs: [Tab, string][] = [
     ['opps', 'Trades'],
@@ -40,6 +42,7 @@ export function App() {
     ['history', 'History'],
     ['settings', 'Settings'],
     ['about', 'About'],
+    ['previews', 'Previews'],
   ];
 
   return (
@@ -54,12 +57,13 @@ export function App() {
       </header>
       <main>
         {tab === 'opps' && (
-          <Opportunities onSettings={setSettings} data={data} error={error} opps={opps} settings={settings} onReload={load}
+          <Opportunities onSettings={setSettings} data={data} error={error} opps={opps} settings={settings} activeIds={activeIds} onReload={load}
             onSelect={(t) => { setTrades((p) => [t, ...p]); setTab('active'); }} />
         )}
         {tab === 'active' && <Trades mode="active" settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'history' && <Trades mode="history" settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} onImport={(s, t) => { setSettings(s); setTrades(t); }} />}
+        {tab === 'previews' && <Previews />}
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>
     </>

@@ -43,6 +43,9 @@ export function findOpportunities(data: MarketData, st: Settings, now = Date.now
   return out.sort((a, b) => b.totalProfit - a.totalProfit);
 }
 
+// Trade ids are `<opportunity id>@<timestamp>`; this recovers the opportunity id.
+export const opportunityId = (t: Pick<Trade, 'id'>) => t.id.slice(0, t.id.lastIndexOf('@'));
+
 export function newTrade(o: Opportunity, now = new Date()): Trade {
   return {
     id: `${o.id}@${now.getTime()}`,

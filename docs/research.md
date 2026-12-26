@@ -276,3 +276,30 @@ Feasible: shortlist (stage 1) hourly or daily, stage 2 every 15 minutes (~50 que
 
 ### 8.7 Hosting change: Cloudflare Pages
 The repo is private on a free GitHub plan, where GitHub Pages isn't available (and Pro would still publish a public site). Hosting moved to **Cloudflare Pages** (free, unlimited bandwidth; direct-upload deploys from the 15-minute Action via `wrangler pages deploy`). Netlify's free credit budget (~15 credits per deploy of 300/month) can't sustain 96 deploys/day. This supersedes the "GitHub Pages" references above; Spansh/CORS reasoning is unchanged (the app and data are still same-origin).
+
+---
+
+## 9. Investigation: carrier line-of-sight / occlusion (not recommended)
+
+**Question:** can the app tell whether a fleet carrier is occluded from a station (a body in the way), and time when that starts/ends?
+
+**What would be needed:** 3D positions of the carrier, the station and the occluding body, plus body radii and orbital motion over time.
+
+| Input | Available? |
+|---|---|
+| Body radius, orbital elements (semi-major axis, eccentricity, period, epoch) | Yes, via Spansh system/galaxy dumps and EDSM for scanned bodies. Many bodies are unscanned. |
+| Station position in the system | **No.** The game journal only gives the station's distance from the arrival star and the orbited body; orbital-station orbit phase/height are not published. |
+| Carrier position in the system | **No.** The journal/EDDN carrier events give only the system (and the carrier's "Docked" market), never coordinates inside the system. Carriers sit at an arbitrary spot near a body. |
+| Carrier jump timing | Only the scheduled jump time the owner sets in-game; not public via Spansh/EDDN in a reliable form. |
+
+**Conclusion:** without the carrier's and station's real in-system coordinates the geometry cannot be computed; any answer would be a guess, and a wrong "clear/occluded" is worse than none. Bodies also need per-system data (one large request per system) which adds API load for little reliable value. **Do not implement.** A cheap, honest alternative is to show, for each station, which body it orbits and its distance from arrival so the pilot can judge. Revisit only if Frontier publishes carrier coordinates.
+
+## 10. Planned: alerts, watchlist and live trade status
+
+The pipeline publishes one static `market.json`, built by Actions without knowledge of any user's carrier, trades or watches (all local-only). Features that need *specific* data therefore need a small lookup layer. Options under consideration:
+
+1. **Config-driven pipeline (single user):** the pipeline reads a committed file listing the carrier callsign, active-trade stations and watched commodities. Simple and no extra infrastructure, but the user must edit the repo.
+2. **Caching Worker proxy (recommended for multiple users):** the existing Cloudflare Worker gains a `fetch` handler that answers whitelisted lookups (carrier by callsign, station by name, commodity watch search) from Spansh with CORS headers and a 15-minute server-side cache, so Spansh sees at most one request per key per 15 minutes regardless of how many people use the app.
+3. **Broaden `market.json`:** include more stations and commodities. No new calls per user, but the file grows and still cannot cover arbitrary carriers.
+
+**Notifications:** in-app alerts (evaluated when the app is opened/refreshed, shown as a badge) are small. True background push alerts require Web Push: a service-worker push handler, VAPID keys, subscription storage (Workers KV) and watch rules stored server-side, so they are a significant addition and break the local-only design.

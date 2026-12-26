@@ -28,12 +28,13 @@ interface CardProps {
   sell: MarketStation;
   total: number;
   distanceLy: number;
+  className?: string;
   children?: ReactNode;
 }
 
-export function Card({ commodity, buy, sell, total, distanceLy, children }: CardProps) {
+export function Card({ commodity, buy, sell, total, distanceLy, className, children }: CardProps) {
   return (
-    <div className="card">
+    <div className={`card${className ? ` ${className}` : ''}`}>
       <div className="hd">
         <strong>{commodity}</strong>
         <span className="pill">{cr(sell.price - buy.price)}/t</span>
