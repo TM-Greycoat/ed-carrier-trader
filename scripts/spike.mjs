@@ -15,23 +15,36 @@ async function get(path) {
 }
 const trimMarket = (s) => s && { ...s, market: s.market ? `[${s.market.length} rows] ` + JSON.stringify(s.market.slice(0, 2)) : undefined };
 
-// A: carriers in station search
-const a = await post('stations/search', { filters: { type: { value: ['Drake-Class Carrier'] } }, sort: [{ market_updated_at: [{ direction: 'desc' }] }], size: 2 });
-show('A carriers search', { status: a.status, n: a.j.results?.length, keys: Object.keys(a.j.results?.[0] ?? {}), first: trimMarket(a.j.results?.[0]) });
-const car = a.j.results?.[0];
-
+// A: carriers in station search (several shapes; first run returned 400)
+let car;
+for (const [label, body] of [
+  ['type only', { filters: { type: { value: ['Drake-Class Carrier'] } }, size: 2 }],
+  ['type+reference', { reference_system: 'Sol', filters: { type: { value: ['Drake-Class Carrier'] } }, size: 2 }],
+  ['type+sort', { reference_system: 'Sol', filters: { type: { value: ['Drake-Class Carrier'] } }, sort: [{ market_updated_at: [{ direction: 'desc' }] }], size: 2 }],
+  ['has_market+type', { reference_system: 'Sol', filters: { type: { value: ['Drake-Class Carrier'] }, has_market: { value: true } }, size: 2 }],
+]) {
+  const a = await post('stations/search', body);
+  show('A ' + label, { status: a.status, n: a.j.results?.length, err: a.status !== 200 ? a.j : undefined, first: a.status === 200 ? trimMarket(a.j.results?.[0]) : undefined });
+  if (a.status === 200 && a.j.results?.length && !car) car = a.j.results[0];
+}
 if (car) {
-  // B: carrier lookup by name
-  const b = await post('stations/search', { filters: { name: { value: [car.name] } }, size: 3 });
-  show('B carrier by name', { status: b.status, n: b.j.results?.length, names: b.j.results?.map((r) => [r.name, r.type, r.system_name, r.market_updated_at]) });
-  const b2 = await post('stations/search', { filters: { name: { value: [car.name, 'Jameson Memorial'] } }, size: 5 });
+  const b = await post('stations/search', { reference_system: 'Sol', filters: { name: { value: [car.name] } }, size: 3 });
+  show('B carrier by name', { status: b.status, names: b.j.results?.map((r) => [r.name, r.type, r.system_name, r.market_updated_at]) });
+  const b2 = await post('stations/search', { reference_system: 'Sol', filters: { name: { value: [car.name, 'Jameson Memorial'] } }, size: 5 });
   show('B2 two names in one query', { status: b2.status, names: b2.j.results?.map((r) => [r.name, r.type]) });
-  // C: single station endpoints
-  for (const p of [`station/${car.market_id}`, `stations/${car.market_id}`, `station/${car.id}`, `dump/${car.system_id64}`, `system/${car.system_id64}`]) {
+  for (const p of [`station/${car.market_id}`, `system/${car.system_id64}`]) {
     const g = await get(p);
     show('C GET ' + p, { status: g.status, cors: g.cors, len: g.len, top: typeof g.j === 'object' ? Object.keys(g.j) : g.j });
   }
 }
+
+// W: watchlist-style query and category info
+const w = await post('stations/search', { reference_system: 'Sol', filters: { distance: { min: '0', max: '2000' }, has_large_pad: { value: true }, market: [{ name: 'Silver', supply: { comparison: '<=>', value: [25000, 1e9] } }] }, sort: [{ market_buy_price: [{ name: 'Silver', direction: 'asc' }] }], size: 5 });
+show('W large+supply+sort', { status: w.status, n: w.j.results?.length, rows: w.j.results?.map((r) => [r.name, r.large_pads, (r.market || []).find((m) => m.commodity === 'Silver')]) });
+const big = await post('stations/search', { reference_system: 'Sol', filters: { distance: { min: '0', max: '2000' }, has_large_pad: { value: true } }, size: 50 });
+const cats = {}; let rare = 0;
+for (const s of big.j.results || []) for (const m of s.market || []) { cats[m.category] = (cats[m.category] || new Set()).add(m.commodity); if (m.is_rare) rare++; }
+show('W size 50 discovery', { status: big.status, n: big.j.results?.length, categories: Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, [...v].length])), minerals: [...(cats.Minerals || [])], rare });
 
 // D: ordinary station: pad info, market keys, system endpoint with bodies
 const d = await post('stations/search', { filters: { name: { value: ['Jameson Memorial'] } }, size: 1 });
