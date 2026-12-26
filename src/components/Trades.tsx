@@ -62,15 +62,17 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live }: Pro
             distanceLy={t.distanceLy}
             headerExtra={state?.warnings.length ? <Warnings items={state.warnings} /> : undefined}
             legs={state && lv ? {
-              buy: lv.buy && { price: lv.buy.price, stock: lv.buy.supply, updated: lv.buy.updated, badPrice: state.bad.buyPrice, badStock: state.bad.supply },
-              sell: lv.sell && { price: lv.sell.price, stock: lv.sell.demand, updated: lv.sell.updated, badPrice: state.bad.sellPrice, badStock: state.bad.demand },
+              buy: lv.buy ? { price: lv.buy.price, stock: lv.buy.supply, updated: lv.buy.updated, badPrice: state.bad.buyPrice, badStock: state.bad.supply }
+                : state.unknown.buy ? { price: t.buy.price, stock: t.buy.supply, updated: t.buy.updated, badPrice: true, badStock: true, unknown: true } : undefined,
+              sell: lv.sell ? { price: lv.sell.price, stock: lv.sell.demand, updated: lv.sell.updated, badPrice: state.bad.sellPrice, badStock: state.bad.demand }
+                : state.unknown.sell ? { price: t.sell.price, stock: t.sell.demand, updated: t.sell.updated, badPrice: true, badStock: true, unknown: true } : undefined,
             } : undefined}
           >
             {state && (
               <div className="status">
                 <Progress label="Loaded" pct={state.loadPct} />
                 <Progress label="Unloaded" pct={state.unloadPct} />
-                <small>{state.carrierUpdated ? `Carrier market updated ${ageLabel(state.carrierUpdated)} ago` : 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)'}</small>
+                <small>{state.carrierUpdated ? `Carrier market updated ${ageLabel(state.carrierUpdated)} ago` : (state.carrierNote ?? 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)')}</small>
               </div>
             )}
             {edit && (

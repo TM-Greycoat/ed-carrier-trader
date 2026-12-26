@@ -307,3 +307,11 @@ The repo is private on a free GitHub plan, where GitHub Pages isn't available (a
 That is 12 queries per commodity; at roughly 70 commodities, ~840 queries per rebuild. The rebuild runs about **hourly** (other 15-minute runs reuse the published copy, like the shortlist), i.e. ~0.25 requests/second averaged over the hour, on top of the ~50 queries of the regular refresh. The app evaluates each watch against this file; thresholds, pad and tiers outside the offered values are not possible by design (the create form uses fixed drop-downs).
 
 **Live trade status (progress/warnings).** The UI is built (`Trades` takes optional live data) but not yet wired to data. Needs, per active trade: current price/supply/demand at the two stations and the carrier's own market entry. Carrier lookups by callsign in the Spansh station search are being verified (the first spike attempt returned HTTP 400; see the second spike). Options for feeding it without per-user backend: widen `market.json`, or a caching Worker lookup.
+
+### 10.x Watchlist scale and narrowing (revised)
+
+- First design: 131 commodities × 12 queries ≈ 1,572 queries (~22 min) per hourly rebuild; it blocked the 15-minute refresh. Replaced.
+- Now: about 40 commodities × 8 queries (2 sides × 2 pad options × floors "any" and 10k, size 40). The 25k/50k tiers are cut from the 10k results. Stations are pooled per side and lists hold indices. Each run refreshes only the stalest commodities (~80 queries, ~0.08 req/s sustained), so every commodity is about an hour old at worst.
+- Narrowing: Minerals (mined-only), Salvage and rare goods are excluded. Kept: seeded goods (Agronomic Treatment, Tritium, Gold, Silver, Palladium, Platinum, Osmium), the current top-25 spreads, and any commodity whose best buy→sell spread reached 20,000 cr/t within 14 days (`stats.json`, sampled every 6 h). A snapshot alone would drop volatile goods such as Agronomic Treatment.
+- Active trades read the freshest station copy from `market.json`, then the watchlist pool. If absent from both, a warning is shown and the figures are marked unknown ("last seen …").
+- Carrier progress: one name query per run for the callsigns in the `CARRIER_IDS` repo variable, written to `carriers.json`.
