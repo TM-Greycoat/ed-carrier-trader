@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findOpportunities, newTrade, tradeProfit } from './trades';
+import { findOpportunities, newTrade, opportunityId, tradeProfit } from './trades';
 import { DEFAULT_SETTINGS, type MarketData, type MarketStation } from './types';
 
 const now = Date.parse('2026-01-02T00:00:00Z');
@@ -59,5 +59,12 @@ describe('normalizeSettings', () => {
     expect(s).toMatchObject({ carrierId: 'ABC-123', minSupply: 40000, minDemand: 40000, radiusLy: 300 });
     expect('minLoaderProfit' in s).toBe(false);
     expect('carrierRegistration' in s).toBe(false);
+  });
+});
+
+describe('opportunityId', () => {
+  it('recovers the opportunity id from a trade id', () => {
+    const [o] = findOpportunities(data, DEFAULT_SETTINGS, now);
+    expect(opportunityId(newTrade(o))).toBe(o.id);
   });
 });
