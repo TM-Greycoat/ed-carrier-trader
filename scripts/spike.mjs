@@ -1,60 +1,45 @@
 const UA = 'ed-carrier-trader-spike';
 const H = { 'Content-Type': 'application/json', 'User-Agent': UA };
-const show = (t, v) => console.log(`\n=== ${t}\n` + (typeof v === 'string' ? v : JSON.stringify(v, null, 1)).slice(0, 3500));
-async function post(path, body) {
-  const r = await fetch('https://spansh.co.uk/api/' + path, { method: 'POST', headers: H, body: JSON.stringify(body) });
-  const text = await r.text();
-  let j; try { j = JSON.parse(text); } catch { j = text.slice(0, 300); }
-  return { status: r.status, cors: r.headers.get('access-control-allow-origin'), j };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function post(body) {
+  const r = await fetch('https://spansh.co.uk/api/stations/search', { method: 'POST', headers: H, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  await sleep(200);
+  return (await r.json()).results ?? [];
 }
-async function get(path) {
-  const r = await fetch('https://spansh.co.uk/api/' + path, { headers: { 'User-Agent': UA } });
-  const text = await r.text();
-  let j; try { j = JSON.parse(text); } catch { j = text.slice(0, 300); }
-  return { status: r.status, cors: r.headers.get('access-control-allow-origin'), len: text.length, j };
-}
-const trimMarket = (s) => s && { ...s, market: s.market ? `[${s.market.length} rows] ` + JSON.stringify(s.market.slice(0, 2)) : undefined };
+const dist = { min: '0', max: '2000' };
+const TYPES = ['Coriolis Starport', 'Orbis Starport', 'Ocellus Starport', 'Outpost', 'Asteroid base', 'Dodec Starport'];
+const since = new Date(Date.now() - 3 * 864e5).toISOString();
 
-// A: carriers in station search (several shapes; first run returned 400)
-let car;
-for (const [label, body] of [
-  ['type only', { filters: { type: { value: ['Drake-Class Carrier'] } }, size: 2 }],
-  ['type+reference', { reference_system: 'Sol', filters: { type: { value: ['Drake-Class Carrier'] } }, size: 2 }],
-  ['type+sort', { reference_system: 'Sol', filters: { type: { value: ['Drake-Class Carrier'] } }, sort: [{ market_updated_at: [{ direction: 'desc' }] }], size: 2 }],
-  ['has_market+type', { reference_system: 'Sol', filters: { type: { value: ['Drake-Class Carrier'] }, has_market: { value: true } }, size: 2 }],
-]) {
-  const a = await post('stations/search', body);
-  show('A ' + label, { status: a.status, n: a.j.results?.length, err: a.status !== 200 ? a.j : undefined, first: a.status === 200 ? trimMarket(a.j.results?.[0]) : undefined });
-  if (a.status === 200 && a.j.results?.length && !car) car = a.j.results[0];
-}
-if (car) {
-  const b = await post('stations/search', { reference_system: 'Sol', filters: { name: { value: [car.name] } }, size: 3 });
-  show('B carrier by name', { status: b.status, names: b.j.results?.map((r) => [r.name, r.type, r.system_name, r.market_updated_at]) });
-  const b2 = await post('stations/search', { reference_system: 'Sol', filters: { name: { value: [car.name, 'Jameson Memorial'] } }, size: 5 });
-  show('B2 two names in one query', { status: b2.status, names: b2.j.results?.map((r) => [r.name, r.type]) });
-  for (const p of [`station/${car.market_id}`, `system/${car.system_id64}`]) {
-    const g = await get(p);
-    show('C GET ' + p, { status: g.status, cors: g.cors, len: g.len, top: typeof g.j === 'object' ? Object.keys(g.j) : g.j });
-  }
+// 1. carrier with a live market (what does its market look like?)
+const cars = await post({ reference_system: 'Sol', filters: { type: { value: ['Drake-Class Carrier'] }, market_updated_at: { comparison: '>=', value: since } }, size: 3 });
+console.log('CARRIERS with recent market:', cars.length);
+for (const c of cars) console.log(JSON.stringify({ name: c.name, updated: c.market_updated_at, rows: (c.market || []).length, sample: (c.market || []).filter((m) => m.supply > 0 || m.demand > 1).slice(0, 4) }));
+if (cars[0]) {
+  const again = await post({ reference_system: 'Sol', filters: { name: { value: cars.map((c) => c.name) } }, size: 10 });
+  console.log('LOOKUP by names ->', again.length, 'results; market rows:', again.map((a) => (a.market || []).length).join(','));
 }
 
-// W: watchlist-style query and category info
-const w = await post('stations/search', { reference_system: 'Sol', filters: { distance: { min: '0', max: '2000' }, has_large_pad: { value: true }, market: [{ name: 'Silver', supply: { comparison: '<=>', value: [25000, 1e9] } }] }, sort: [{ market_buy_price: [{ name: 'Silver', direction: 'asc' }] }], size: 5 });
-show('W large+supply+sort', { status: w.status, n: w.j.results?.length, rows: w.j.results?.map((r) => [r.name, r.large_pads, (r.market || []).find((m) => m.commodity === 'Silver')]) });
-const big = await post('stations/search', { reference_system: 'Sol', filters: { distance: { min: '0', max: '2000' }, has_large_pad: { value: true } }, size: 50 });
-const cats = {}; let rare = 0;
-for (const s of big.j.results || []) for (const m of s.market || []) { cats[m.category] = (cats[m.category] || new Set()).add(m.commodity); if (m.is_rare) rare++; }
-show('W size 50 discovery', { status: big.status, n: big.j.results?.length, categories: Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, [...v].length])), minerals: [...(cats.Minerals || [])], rare });
-
-// D: ordinary station: pad info, market keys, system endpoint with bodies
-const d = await post('stations/search', { filters: { name: { value: ['Jameson Memorial'] } }, size: 1 });
-const st = d.j.results?.[0];
-show('D station', { keys: Object.keys(st ?? {}), st: trimMarket(st) });
-if (st) {
-  for (const p of [`system/${st.system_id64}`, `dump/${st.system_id64}`]) {
-    const g = await get(p);
-    const rec = g.j?.record ?? g.j?.system ?? g.j;
-    const bodies = rec?.bodies;
-    show('D GET ' + p, { status: g.status, cors: g.cors, len: g.len, top: typeof g.j === 'object' ? Object.keys(g.j) : g.j, recKeys: rec && typeof rec === 'object' ? Object.keys(rec) : null, nBodies: bodies?.length, body0: bodies?.[0] && Object.keys(bodies[0]), body0Sample: bodies?.[0], stations: rec?.stations?.slice?.(0, 2) });
-  }
+// 2. screen every commodity: best/10th-best buy and sell (stock >= 10k, bubble, 3 days)
+const big = await post({ reference_system: 'Sol', filters: { distance: dist, has_large_pad: { value: true } }, size: 50 });
+const info = new Map();
+for (const s of big) for (const m of s.market || []) {
+  const e = info.get(m.commodity) ?? { cat: m.category, rare: 0 };
+  if (m.is_rare) e.rare++;
+  info.set(m.commodity, e);
 }
+console.log('commodities discovered', info.size);
+const stock = { comparison: '<=>', value: [10000, 1e9] };
+const q = (c, side) => post({ reference_system: 'Sol', filters: { distance: dist, type: { value: TYPES }, market_updated_at: { comparison: '>=', value: since }, market: [{ name: c, [side === 'buy' ? 'supply' : 'demand']: stock }] }, sort: [side === 'buy' ? { market_buy_price: [{ name: c, direction: 'asc' }] } : { market_sell_price: [{ name: c, direction: 'desc' }] }], size: 10 });
+const px = (rows, c, side) => rows.map((r) => { const m = r.market.find((x) => x.commodity === c); return m ? (side === 'buy' ? m.buy_price : m.sell_price) : 0; });
+console.log('commodity | cat | rare | buy best/10th | sell best/10th | spread');
+const out = [];
+for (const [c, e] of info) {
+  if (e.cat === 'Minerals' || e.cat === 'Salvage' || e.rare) continue;
+  try {
+    const b = px(await q(c, 'buy'), c, 'buy'), s = px(await q(c, 'sell'), c, 'sell');
+    out.push([c, e.cat, b[0] ?? 0, b[b.length - 1] ?? 0, s[0] ?? 0, s[s.length - 1] ?? 0, (s[0] ?? 0) - (b[0] ?? 0)]);
+  } catch (err) { console.log('ERR', c, err.message); }
+}
+out.sort((a, b) => b[6] - a[6]);
+for (const r of out) console.log(r.join(' | '));
