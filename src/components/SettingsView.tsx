@@ -1,4 +1,4 @@
-import type { Settings, Trade } from '../lib/types';
+import { normalizeSettings, type Settings, type Trade } from '../lib/types';
 import { NumInput } from './Card';
 
 interface Props {
@@ -13,7 +13,7 @@ export function SettingsView({ settings, trades, onChange, onImport }: Props) {
     <label>{label}<input value={settings[key]} onChange={(e) => onChange({ ...settings, [key]: e.target.value })} /></label>
   );
   const exportData = () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify({ settings, trades }, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 2, settings: normalizeSettings(settings as unknown as Record<string, unknown>), trades }, null, 2)], { type: 'application/json' }));
     Object.assign(document.createElement('a'), { href: url, download: 'carrier-trader-backup.json' }).click();
     URL.revokeObjectURL(url);
   };
@@ -21,7 +21,7 @@ export function SettingsView({ settings, trades, onChange, onImport }: Props) {
     if (!f) return;
     try {
       const j = JSON.parse(await f.text());
-      onImport({ ...settings, ...j.settings }, j.trades ?? []);
+      onImport(normalizeSettings({ ...settings, ...j.settings }), Array.isArray(j.trades) ? j.trades : []);
     } catch {
       alert('Invalid backup file');
     }
@@ -30,7 +30,7 @@ export function SettingsView({ settings, trades, onChange, onImport }: Props) {
     <div className="card form">
       <h2>Carrier</h2>
       {text('Name', 'carrierName')}
-      {text('Carrier ID', 'carrierId')}
+      {text('Carrier ID (XXX-XXX)', 'carrierId')}
       <label>Capacity (t)<NumInput value={settings.carrierCapacity} onChange={(n) => onChange({ ...settings, carrierCapacity: n })} /></label>
       <h2>Backup</h2>
       <div className="row">

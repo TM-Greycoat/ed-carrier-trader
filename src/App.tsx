@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocal } from './lib/storage';
-import { DEFAULT_SETTINGS, type MarketData, type Settings, type Trade } from './lib/types';
+import { DEFAULT_SETTINGS, normalizeSettings, type MarketData, type Settings, type Trade } from './lib/types';
 import { findOpportunities } from './lib/trades';
 import { Opportunities } from './components/Opportunities';
 import { Trades } from './components/Trades';
@@ -12,17 +12,11 @@ type Tab = 'opps' | 'active' | 'history' | 'settings' | 'about';
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
   const [settings, setSettings] = useLocal<Settings>('settings', DEFAULT_SETTINGS);
-  // migrate renamed settings (registration -> carrierId, minStock -> minSupply/minDemand)
+  // drop/rename settings keys from older versions
   useEffect(() => {
-    const old = settings as Settings & { carrierRegistration?: string; minStock?: number };
-    if (old.carrierRegistration !== undefined || old.minStock !== undefined) {
-      const { carrierRegistration, minStock, ...rest } = old;
-      setSettings({
-        ...rest,
-        carrierId: rest.carrierId || carrierRegistration || '',
-        ...(minStock !== undefined && { minSupply: minStock, minDemand: minStock }),
-      });
-    }
+    const keys = Object.keys(settings);
+    const clean = normalizeSettings(settings as unknown as Record<string, unknown>);
+    if (keys.some((k) => !(k in clean))) setSettings(clean);
   }, [settings, setSettings]);
   const [trades, setTrades] = useLocal<Trade[]>('trades', []);
   const [data, setData] = useState<MarketData | null>(null);

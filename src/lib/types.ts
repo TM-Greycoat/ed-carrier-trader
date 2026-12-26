@@ -29,8 +29,6 @@ export interface Settings {
   carrierId: string;
   carrierCapacity: number;
   radiusLy: number;
-  minLoaderProfit: number; // cr per tonne
-  minUnloaderProfit: number; // cr per tonne
   minSupply: number;
   minDemand: number;
   padSize: 'L' | 'M';
@@ -42,8 +40,6 @@ export const DEFAULT_SETTINGS: Settings = {
   carrierId: '',
   carrierCapacity: 25000,
   radiusLy: 500,
-  minLoaderProfit: 10000,
-  minUnloaderProfit: 10000,
   minSupply: 25000,
   minDemand: 25000,
   padSize: 'L',
@@ -75,4 +71,21 @@ export interface Trade {
   status: 'active' | 'complete';
   startedAt: string;
   completedAt?: string;
+}
+
+// Recommended carrier profit per tonne for loaders/unloaders (adjusted per trade with sliders)
+export const MIN_HAULER_PROFIT = 10000;
+export const MAX_HAULER_PROFIT = 30000;
+
+// Accepts saved/imported settings from any app version and returns only current keys.
+export function normalizeSettings(raw: Record<string, unknown> | undefined | null): Settings {
+  const r = { ...(raw ?? {}) } as Record<string, unknown>;
+  if (r.carrierId === undefined && typeof r.carrierRegistration === 'string') r.carrierId = r.carrierRegistration;
+  if (typeof r.minStock === 'number') {
+    r.minSupply ??= r.minStock;
+    r.minDemand ??= r.minStock;
+  }
+  const out = { ...DEFAULT_SETTINGS } as Record<string, unknown>;
+  for (const k of Object.keys(DEFAULT_SETTINGS)) if (r[k] !== undefined) out[k] = r[k];
+  return out as unknown as Settings;
 }
