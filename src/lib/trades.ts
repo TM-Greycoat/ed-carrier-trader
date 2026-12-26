@@ -1,4 +1,4 @@
-import type { MarketData, MarketStation, Opportunity, Settings, Trade } from './types';
+import { MIN_HAULER_PROFIT, type MarketData, type MarketStation, type Opportunity, type Settings, type Trade } from './types';
 
 export const dist = (a: MarketStation, b: MarketStation) =>
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -15,7 +15,7 @@ export const defaultUnits = (capacity: number, buy: MarketStation, sell: MarketS
 
 export function findOpportunities(data: MarketData, st: Settings, now = Date.now()): Opportunity[] {
   const out: Opportunity[] = [];
-  const minSpread = st.minLoaderProfit + st.minUnloaderProfit;
+  const minSpread = MIN_HAULER_PROFIT * 2;
   for (const [commodity, { buy, sell }] of Object.entries(data.commodities)) {
     const buys = buy.filter((s) => stationOk(s, st, now) && s.supply >= st.minSupply);
     const sells = sell.filter((s) => stationOk(s, st, now) && s.demand >= st.minDemand);
@@ -43,7 +43,7 @@ export function findOpportunities(data: MarketData, st: Settings, now = Date.now
   return out.sort((a, b) => b.totalProfit - a.totalProfit);
 }
 
-export function newTrade(o: Opportunity, st: Settings, now = new Date()): Trade {
+export function newTrade(o: Opportunity, now = new Date()): Trade {
   return {
     id: `${o.id}@${now.getTime()}`,
     commodity: o.commodity,
@@ -51,10 +51,10 @@ export function newTrade(o: Opportunity, st: Settings, now = new Date()): Trade 
     sell: o.sell,
     distanceLy: o.distanceLy,
     units: o.units,
-    loadProfit: st.minLoaderProfit,
-    unloadProfit: st.minUnloaderProfit,
-    carrierBuyPrice: o.buy.price + st.minLoaderProfit,
-    carrierSellPrice: o.sell.price - st.minUnloaderProfit,
+    loadProfit: MIN_HAULER_PROFIT,
+    unloadProfit: MIN_HAULER_PROFIT,
+    carrierBuyPrice: o.buy.price + MIN_HAULER_PROFIT,
+    carrierSellPrice: o.sell.price - MIN_HAULER_PROFIT,
     status: 'active',
     startedAt: now.toISOString(),
   };

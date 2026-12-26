@@ -1,4 +1,4 @@
-import type { Settings, Trade } from '../lib/types';
+import { MAX_HAULER_PROFIT, MIN_HAULER_PROFIT, type Settings, type Trade } from '../lib/types';
 import { tradeProfit } from '../lib/trades';
 import { discordMessage } from '../lib/discord';
 import { ageLabel, cr } from '../lib/format';
@@ -19,9 +19,9 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
       {trades.map((t) => {
         const p = tradeProfit(t);
         const edit = mode === 'active';
-        const clamp = (n: number) => Math.min(30000, Math.max(10000, n));
-        const loadProfit = clamp(t.loadProfit ?? settings.minLoaderProfit);
-        const unloadProfit = clamp(t.unloadProfit ?? settings.minUnloaderProfit);
+        const clamp = (n: number) => Math.min(MAX_HAULER_PROFIT, Math.max(MIN_HAULER_PROFIT, n));
+        const loadProfit = clamp(t.loadProfit ?? MIN_HAULER_PROFIT);
+        const unloadProfit = clamp(t.unloadProfit ?? MIN_HAULER_PROFIT);
         const field = (label: string, key: 'units' | 'carrierBuyPrice' | 'carrierSellPrice') => (
           <label>
             {label}
@@ -35,12 +35,12 @@ export function Trades({ mode, trades, settings, onChange, onDelete }: Props) {
                 <h3>Recommended prices</h3>
                 <div>Load: {cr(t.buy.price + loadProfit)} ({cr(loadProfit)} profit)</div>
                 <div className="slider">
-                  <input type="range" min={10000} max={30000} step={1000} value={loadProfit} aria-label="Loader profit per tonne"
+                  <input type="range" min={MIN_HAULER_PROFIT} max={MAX_HAULER_PROFIT} step={1000} value={loadProfit} aria-label="Loader profit per tonne"
                     onChange={(e) => onChange({ ...t, loadProfit: Number(e.target.value), carrierBuyPrice: t.buy.price + Number(e.target.value) })} />
                 </div>
                 <div>Unload: {cr(t.sell.price - unloadProfit)} ({cr(unloadProfit)} profit)</div>
                 <div className="slider">
-                  <input type="range" min={10000} max={30000} step={1000} value={unloadProfit} aria-label="Unloader profit per tonne"
+                  <input type="range" min={MIN_HAULER_PROFIT} max={MAX_HAULER_PROFIT} step={1000} value={unloadProfit} aria-label="Unloader profit per tonne"
                     onChange={(e) => onChange({ ...t, unloadProfit: Number(e.target.value), carrierSellPrice: t.sell.price - Number(e.target.value) })} />
                 </div>
               </div>

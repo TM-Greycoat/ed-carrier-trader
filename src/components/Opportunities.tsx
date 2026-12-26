@@ -14,7 +14,7 @@ interface Props {
 }
 
 export function Opportunities({ data, error, opps, settings, onReload, onSelect, onSettings }: Props) {
-  const num_ = (label: string, key: 'radiusLy' | 'minLoaderProfit' | 'minUnloaderProfit' | 'minSupply' | 'minDemand' | 'maxAgeDays') => (
+  const num_ = (label: string, key: 'radiusLy' | 'minSupply' | 'minDemand' | 'maxAgeDays') => (
     <label>{label}<NumInput value={settings[key]} onChange={(n) => onSettings({ ...settings, [key]: n })} /></label>
   );
   return (
@@ -25,8 +25,6 @@ export function Opportunities({ data, error, opps, settings, onReload, onSelect,
           <div className="grid">
             {num_('Max buy→sell distance (ly)', 'radiusLy')}
             {num_('Max data age (days)', 'maxAgeDays')}
-            {num_('Min loader profit (cr/t)', 'minLoaderProfit')}
-            {num_('Min unloader profit (cr/t)', 'minUnloaderProfit')}
             {num_('Min supply (t)', 'minSupply')}
             {num_('Min demand (t)', 'minDemand')}
           </div>
@@ -49,7 +47,7 @@ export function Opportunities({ data, error, opps, settings, onReload, onSelect,
         <Card key={o.id} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit} distanceLy={o.distanceLy}>
           <div className="row muted">
             <span>{num(o.units)} t</span>
-            <button onClick={() => onSelect(newTrade(o, settings))}>Select</button>
+            <button onClick={() => onSelect(newTrade(o))}>Select</button>
           </div>
         </Card>
       ))}

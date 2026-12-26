@@ -33,7 +33,7 @@ describe('trades', () => {
   });
   it('splits profit three ways that sum to the total', () => {
     const o = findOpportunities(data, DEFAULT_SETTINGS, now)[0];
-    const t = newTrade(o, DEFAULT_SETTINGS);
+    const t = newTrade(o);
     expect(t.carrierBuyPrice).toBe(19000);
     expect(t.carrierSellPrice).toBe(40000);
     const p = tradeProfit(t);
@@ -45,9 +45,19 @@ describe('trades', () => {
 describe('discord', () => {
   it('formats load/unload messages', async () => {
     const { discordMessage } = await import('./discord');
-    const t = newTrade(findOpportunities(data, DEFAULT_SETTINGS, now)[0], DEFAULT_SETTINGS);
+    const t = newTrade(findOpportunities(data, DEFAULT_SETTINGS, now)[0]);
     const c = { carrierName: 'Foo', carrierId: 'ABC-123' };
     expect(discordMessage('load', t, c)).toBe('**Foo (ABC-123)** is loading **Gold** from **B** (L pads) in **A**. 10k/unit profit, 25k units');
     expect(discordMessage('unload', { ...t, units: 17500 }, c)).toBe('**Foo (ABC-123)** is unloading **Gold** to **U** (L pads) in **U**. 10k/unit profit, 17.5k units');
+  });
+});
+
+describe('normalizeSettings', () => {
+  it('migrates and drops legacy keys', async () => {
+    const { normalizeSettings } = await import('./types');
+    const s = normalizeSettings({ carrierRegistration: 'ABC-123', minStock: 40000, minLoaderProfit: 5000, radiusLy: 300 });
+    expect(s).toMatchObject({ carrierId: 'ABC-123', minSupply: 40000, minDemand: 40000, radiusLy: 300 });
+    expect('minLoaderProfit' in s).toBe(false);
+    expect('carrierRegistration' in s).toBe(false);
   });
 });
