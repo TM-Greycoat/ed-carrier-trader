@@ -188,9 +188,9 @@ Remaining unknowns are technical and resolved by the Stage 2 spike (§6): Spansh
 
 ---
 
-## 8. Spike results (run 2026-12-25 on GitHub Actions; scripts in `scripts/`)
+## 8. Spike results (run 2026-12-25 on GitHub Actions)
 
-The dev sandbox cannot reach either API, so probes run in a GitHub Actions job (`.github/workflows/api-spike.yml`, `scripts/api-spike*.mjs`).
+The dev sandbox could not reach either API, so the probes were run in a throwaway GitHub Actions job (since removed; results below).
 
 ### 8.1 Spansh `POST https://spansh.co.uk/api/stations/search` – confirmed
 ```json

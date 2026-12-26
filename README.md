@@ -1,31 +1,56 @@
-# ed-carrier-trader
+# ED Carrier Trader
+
+A mobile-friendly web app (installable PWA) for planning and tracking **Elite Dangerous fleet carrier trades**.
+
+It finds buy → sell routes between stations near the bubble, suggests carrier buy/sell prices that leave a fair profit for the haulers who load and unload your carrier, and keeps a record of your trades.
+
+**Live app:** https://ed-carrier-trader.pages.dev
+
+## Features
+
+- **Trade opportunities** – best commodity routes, Inara-style, filterable by distance, pad size (L/M), minimum supply/demand and data age.
+- **Active trades** – pick a trade, then set confirmed carrier prices and quantity. Sliders suggest recommended carrier buy/sell prices for a chosen hauler profit (10k–30k per unit).
+- **Profit breakdown** – loader, unloader and carrier profit for every active and historical trade.
+- **Discord messages** – one-tap copy of a load/unload announcement for the Pilots Trade Network.
+- **History** – completed trades, with restore and delete.
+- **Local-only storage** – settings and trades live in your browser; export/import them as JSON from Settings.
+
+## How it works
+
+- A scheduled GitHub Action (`pipeline/build-data.mjs`) queries the [Spansh](https://spansh.co.uk) station search API server-side, picks the commodities with the biggest price spreads, and writes `market.json`.
+- The Action builds the React app and deploys it with that data to Cloudflare Pages, so the phone never calls Spansh directly (Spansh sends no CORS headers) and API usage stays small.
+- A tiny Cloudflare Worker (`worker/`) triggers the Action every 15 minutes, because GitHub's own `schedule` trigger is unreliable. The workflow's hourly schedule stays as a fallback.
+
+Market data originates from players via [EDDN](https://eddn.edcd.io) and is provided by Spansh. See [`docs/research.md`](docs/research.md) for the research and design decisions.
+
+## Tech stack
+
+React, TypeScript, Vite, `vite-plugin-pwa`, Vitest. Hosted on Cloudflare Pages; refreshed by GitHub Actions and a Cloudflare Worker.
+
 ## Development
 
 ```
 npm install
 npm test          # profit/filter logic
-npm run data      # fetch Spansh data into public/data (needs network access to spansh.co.uk)
-npm run dev       # PWA dev server
+npm run data      # fetch Spansh data into public/data
+npm run dev       # dev server
 npm run build
 ```
 
-`.github/workflows/deploy.yml` rebuilds the market data every 15 minutes and deploys the PWA + data to Cloudflare Pages.
-One-off setup: add repository secrets `CLOUDFLARE_API_TOKEN` (permission: Account → Cloudflare Pages → Edit) and
-`CLOUDFLARE_ACCOUNT_ID`; optionally set the repository variable `CF_PROJECT` (default `ed-carrier-trader`, site at `https://<project>.pages.dev`).
-See `docs/research.md` for the design.
+## Deploying your own copy
 
-## Cloudflare Pages free-tier limits
+1. Fork the repo.
+2. Add repository secrets `CLOUDFLARE_API_TOKEN` (permissions: Account → Cloudflare Pages → Edit and Workers Scripts → Edit) and `CLOUDFLARE_ACCOUNT_ID`.
+3. Optionally set the repository variable `CF_PROJECT` (default `ed-carrier-trader`; the site is served at `https://<project>.pages.dev`).
+4. For the 15-minute refresh, create a fine-grained GitHub token for the repo with **Actions: Read and write**, save it as the secret `DISPATCH_PAT`, then run the *Deploy scheduler worker* workflow once.
+5. Run the *Deploy* workflow.
 
-- **Builds (500/month, 1 concurrent):** the Action builds on GitHub and uploads with `wrangler pages deploy` (Direct Upload), so Cloudflare runs no build. Cloudflare's docs don't spell out whether Direct Uploads count towards the 500; community reports say they don't. The 15-minute cadence is ~2,900 deploys/month, so if that ever proves wrong, lower the cron in `.github/workflows/deploy.yml` (every 90 min ≈ 480/month stays under 500).
-- **Files (20,000/deployment):** a deployment is ~12 files.
-- **Requests/bandwidth:** unlimited for static assets. Deploys are serialised by the workflow's `concurrency` group.
+### Free-tier notes
 
-## 15-minute refresh (scheduler worker)
+- Cloudflare Pages: unlimited static requests/bandwidth, 20,000 files per deployment (this uses ~12). Builds happen on GitHub, and Direct Upload deploys are not believed to count toward the 500 builds/month; if they do, lengthen the Worker cron.
+- Cloudflare Workers: one cron every 15 minutes is far below the free limits.
+- GitHub Actions: minutes are unlimited for public repositories.
 
-GitHub's `schedule` trigger is best-effort and frequently skipped, so `worker/` contains a tiny Cloudflare Worker with a
-15-minute cron trigger that dispatches `deploy.yml` through the GitHub API (`.github/workflows/deploy-worker.yml` deploys it).
-Setup:
-1. Add the **Account → Workers Scripts → Edit** permission to the Cloudflare API token (alongside Pages → Edit).
-2. Create a fine-grained GitHub PAT for this repository only with **Actions: Read and write**, and save it as the repo secret `DISPATCH_PAT`.
-3. Run the *Deploy scheduler worker* workflow once (it also runs when `worker/` changes).
-The hourly `schedule` in `deploy.yml` stays as a fallback. The repository is public so Actions minutes are unlimited.
+## Disclaimer
+
+Unofficial fan project, not affiliated with Frontier Developments. Elite Dangerous is a trademark of Frontier Developments plc.
