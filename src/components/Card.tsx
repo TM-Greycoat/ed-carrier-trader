@@ -20,8 +20,8 @@ function Leg({ kind, s, view }: { kind: 'buy' | 'sell'; s: MarketStation; view?:
         <small>{s.type} · {pads(s)} pads{s.distanceToArrival != null && ` · ${num(s.distanceToArrival)} ls`}</small>
       </div>
       <div className="r">
-        <span className={view?.badPrice ? 'red' : undefined}>{view?.unknown ? '?' : cr(price)}</span>
-        <small className={view?.badStock ? 'red' : undefined}>{view?.unknown ? 'unknown' : num(stock)} {kind === 'buy' ? 'supply' : 'demand'}</small>
+        <span className={view?.badPrice ? 'red' : undefined}>{view?.unknown ? `~${cr(price)}?` : cr(price)}</span>
+        <small className={view?.badStock ? 'red' : undefined}>{view?.unknown ? `~${num(stock)}?` : num(stock)} {kind === 'buy' ? 'supply' : 'demand'}</small>
         <span className={`age ${ageClass(updated)}`}>● {view?.unknown ? 'last seen ' : ''}{ageLabel(updated)} ago</span>
       </div>
     </div>

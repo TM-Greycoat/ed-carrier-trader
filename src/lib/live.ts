@@ -37,7 +37,7 @@ export function computeLive(trades: Trade[], market: MarketData | null, watch: W
       sell: s ? { price: s.price, demand: s.demand, updated: s.updated } : undefined,
       buyMissing: !b,
       sellMissing: !s,
-      carrier: row && carrier?.updated ? { ...row, updated: carrier.updated } : undefined,
+      carrier: row && carrier?.updated ? { supply: row.supply, demand: row.demand <= 1 ? 0 : row.demand, updated: carrier.updated } : undefined,
       carrierNote: carrierNote ?? (!carrier?.updated
         ? 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)'
         : !row ? `The carrier's market has no ${t.commodity} entry (no orders posted yet, or all finished), so progress is unknown.` : undefined),

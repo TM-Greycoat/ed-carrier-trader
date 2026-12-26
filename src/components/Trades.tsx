@@ -70,9 +70,12 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live }: Pro
           >
             {state && (
               <div className="status">
-                <Progress label="Loaded" pct={state.loadPct} />
-                <Progress label="Unloaded" pct={state.unloadPct} />
-                <small>{state.carrierUpdated ? `Carrier market updated ${ageLabel(state.carrierUpdated)} ago` : (state.carrierNote ?? 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)')}</small>
+                {state.loadPct == null || state.unloadPct == null
+                  ? <p className="muted">Unable to confirm the status of the carrier's market.</p>
+                  : state.loadPct < 1
+                    ? <Progress label="Loading" pct={state.loadPct} />
+                    : <Progress label="Unloading" pct={state.unloadPct} />}
+                <small>{state.loadPct != null && state.carrierUpdated ? `Carrier market updated ${ageLabel(state.carrierUpdated)} ago` : (state.carrierNote ?? 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)')}</small>
               </div>
             )}
             {edit && (
