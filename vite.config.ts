@@ -2,9 +2,9 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// Served from https://<user>.github.io/ed-carrier-trader/
+// Served from the root of a Cloudflare Pages site
 export default defineConfig({
-  base: '/ed-carrier-trader/',
+  base: '/',
   plugins: [
     react(),
     VitePWA({
@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: 'ED Carrier Trader',
         short_name: 'Carrier Trader',
-        start_url: '/ed-carrier-trader/',
+        start_url: '/',
         display: 'standalone',
         background_color: '#0b0d12',
         theme_color: '#ff7100',

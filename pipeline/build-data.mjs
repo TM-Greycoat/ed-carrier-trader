@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 const API = 'https://spansh.co.uk/api/stations/search';
 const UA = 'ed-carrier-trader (https://github.com/TM-Greycoat/ed-carrier-trader)';
-const PAGES = process.env.PAGES_URL || 'https://tm-greycoat.github.io/ed-carrier-trader/';
+const PAGES = process.env.PAGES_URL || 'https://ed-carrier-trader.pages.dev/';
 const SHORTLIST_MAX_AGE_H = Number(process.env.SHORTLIST_MAX_AGE_H || 6);
 const TOP_COMMODITIES = Number(process.env.TOP_COMMODITIES || 25);
 const PER_SIDE = Number(process.env.PER_SIDE || 30);

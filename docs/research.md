@@ -273,3 +273,6 @@ Both endpoints' results are shaped as `{market_id, station, system, x, y, z, dis
 
 ### 8.6 15-minute refresh
 Feasible: shortlist (stage 1) hourly or daily, stage 2 every 15 minutes (~50 queries/run, ~200 per hour, ≤10 MB gz per run). Scheduled workflow builds the app + data and deploys to Pages (no commits per run). Note GitHub cron can be delayed; use a descriptive User-Agent.
+
+### 8.7 Hosting change: Cloudflare Pages
+The repo is private on a free GitHub plan, where GitHub Pages isn't available (and Pro would still publish a public site). Hosting moved to **Cloudflare Pages** (free, unlimited bandwidth; direct-upload deploys from the 15-minute Action via `wrangler pages deploy`). Netlify's free credit budget (~15 credits per deploy of 300/month) can't sustain 96 deploys/day. This supersedes the "GitHub Pages" references above; Spansh/CORS reasoning is unchanged (the app and data are still same-origin).
