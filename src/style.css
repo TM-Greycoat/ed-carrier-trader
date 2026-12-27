@@ -72,3 +72,7 @@ button:disabled { opacity:.55; cursor:default; }
 .badge { font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; white-space:nowrap; } .badge.hit { background:#14532d; color:#4ade80; } .badge.none { background:#222836; color:var(--mut); } .badge.unk { background:#3b2f0b; color:#facc15; }
 .bell { display:inline-flex; vertical-align:middle; margin-left:4px; color:#facc15; } .bell svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 nav button.on .bell { color:#000; }
+
+.split .val { font:inherit; color:var(--fg); }
+.split .share { height:4px; background:#0b0d12; border-radius:99px; overflow:hidden; margin:3px 0; }
+.split .share > div { height:100%; } .split .share .hauler { background:#fb923c; } .split .share .carrier { background:#4ade80; }

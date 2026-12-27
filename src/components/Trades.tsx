@@ -1,7 +1,7 @@
 import { MAX_HAULER_PROFIT, MIN_HAULER_PROFIT, type Settings, type Trade } from '../lib/types';
 import { tradeProfit } from '../lib/trades';
 import { discordMessage } from '../lib/discord';
-import { ageLabel, cr } from '../lib/format';
+import { ageLabel, cr, num } from '../lib/format';
 import { tradeState, type LiveStatus } from '../lib/status';
 import { Card, ConfirmButton, CopyButton, NumInput, TickIcon, TrashIcon, UndoIcon, WarnIcon } from './Card';
 import { useState } from 'react';
@@ -15,10 +15,10 @@ interface Props {
   live?: Record<string, LiveStatus>; // latest station/carrier data per trade id; omitted until available
 }
 
-function Progress({ label, pct }: { label: string; pct: number | null }) {
+function Progress({ label, pct, units }: { label: string; pct: number | null; units: number }) {
   return (
     <div>
-      <div className="row"><span>{label}</span><span className="muted">{pct == null ? 'unknown' : `${Math.round(pct * 100)}%`}</span></div>
+      <div className="row"><span>{label}{pct != null && ` (${num(Math.round(pct * units))} / ${num(units)} t)`}</span><span className="muted">{pct == null ? 'unknown' : `${Math.round(pct * 100)}%`}</span></div>
       <div className={`prog${pct == null ? ' unknown' : ''}`}><div style={{ width: `${(pct ?? 1) * 100}%` }} /></div>
     </div>
   );
@@ -73,8 +73,8 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live }: Pro
                 {state.loadPct == null || state.unloadPct == null
                   ? <p className="muted">Unable to confirm the status of the carrier's market.</p>
                   : state.loadPct < 1
-                    ? <Progress label="Loading" pct={state.loadPct} />
-                    : <Progress label="Unloading" pct={state.unloadPct} />}
+                    ? <Progress label="Loading" pct={state.loadPct} units={t.units} />
+                    : <Progress label="Unloading" pct={state.unloadPct} units={t.units} />}
                 <small>{state.loadPct != null && state.carrierUpdated ? `Carrier market updated ${ageLabel(state.carrierUpdated)} ago` : (state.carrierNote ?? 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)')}</small>
               </div>
             )}
@@ -99,9 +99,17 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live }: Pro
               {field('Carrier sells at', 'carrierSellPrice')}
             </div>
             <div className="cols3">
-              <div><div className="muted">Loader</div>{cr(p.loader)}</div>
-              <div><div className="muted">Carrier</div>{cr(p.carrier)}</div>
-              <div><div className="muted">Unloader</div>{cr(p.unloader)}</div>
+              {([['Loader', p.loader, 'hauler'], ['Carrier', p.carrier, 'carrier'], ['Unloader', p.unloader, 'hauler']] as const).map(([label, value, kind]) => {
+                const share = p.total > 0 ? Math.min(1, Math.max(0, value / p.total)) : 0;
+                return (
+                  <div key={label} className="split">
+                    <div className="muted">{label}</div>
+                    <div className="val">{cr(value)}</div>
+                    <div className="share"><div className={kind} style={{ width: `${share * 100}%` }} /></div>
+                    <div className="val">{p.total > 0 ? `${Math.round(share * 100)}%` : '–'}</div>
+                  </div>
+                );
+              })}
             </div>
             <div className="row muted">
               <span>{edit ? `started ${ageLabel(t.startedAt)} ago` : `completed ${new Date(t.completedAt!).toLocaleDateString()}`}</span>

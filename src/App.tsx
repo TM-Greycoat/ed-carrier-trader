@@ -61,8 +61,8 @@ export function App() {
   const tabs: [Tab, ReactNode][] = [
     ['opps', 'Trades'],
     ['active', `Active (${active.length})`],
-    ['watch', <>Watchlist{hasWatchHits && <span className="bell" aria-label="Watchlist has matches"><BellIcon /></span>}</>],
     ['history', 'History'],
+    ['watch', <>Watchlist{hasWatchHits && <span className="bell" aria-label="Watchlist has matches"><BellIcon /></span>}</>],
     ['settings', 'Settings'],
     ['about', 'About'],
     ['previews', 'Previews'],

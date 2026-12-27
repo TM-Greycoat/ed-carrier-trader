@@ -53,7 +53,7 @@ export function Card({ commodity, buy, sell, total, distanceLy, className, legs,
         <b>{distanceLy.toFixed(1)} ly</b>
       </div>
       <Leg kind="sell" s={sell} view={legs?.sell} />
-      <div className="total">Total {cr(total)}</div>
+      <div className="total">Total profit {cr(total)}</div>
       {children}
     </div>
   );
