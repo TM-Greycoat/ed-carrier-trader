@@ -10,6 +10,7 @@ export interface LiveStatus {
   // station absent from every published list (top-30 routes and watchlist): current figures are unknown
   buyMissing?: boolean;
   sellMissing?: boolean;
+  carrierMatched?: boolean; // the user's carrier ID is one the pipeline tracks; progress UI is hidden otherwise
   carrierNote?: string; // why carrier progress is unknown (not configured, not tracked, ...)
 }
 
@@ -19,6 +20,7 @@ export interface TradeState {
   carrierUpdated: string | null;
   unknown: { buy: boolean; sell: boolean };
   carrierNote: string | null;
+  carrierMatched: boolean;
   bad: { buyPrice: boolean; supply: boolean; sellPrice: boolean; demand: boolean };
   warnings: string[];
 }
@@ -64,6 +66,7 @@ export function tradeState(t: Trade, live: LiveStatus | undefined): TradeState {
     carrierUpdated: c?.updated ?? null,
     unknown: { buy: !!live?.buyMissing, sell: !!live?.sellMissing },
     carrierNote: live?.carrierNote ?? null,
+    carrierMatched: !!live?.carrierMatched,
     bad,
     warnings,
   };

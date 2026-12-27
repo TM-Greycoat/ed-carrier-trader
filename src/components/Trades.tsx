@@ -68,7 +68,7 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live }: Pro
                 : state.unknown.sell ? { price: t.sell.price, stock: t.sell.demand, updated: t.sell.updated, badPrice: true, badStock: true, unknown: true } : undefined,
             } : undefined}
           >
-            {state && (
+            {state?.carrierMatched && (
               <div className="status">
                 {state.loadPct == null || state.unloadPct == null
                   ? <p className="muted">Unable to confirm the status of the carrier's market.</p>

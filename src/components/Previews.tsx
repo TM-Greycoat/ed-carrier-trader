@@ -24,19 +24,22 @@ const INITIAL: Trade[] = [
 const LIVE: Record<string, LiveStatus> = {
   // warnings: buy price rose, sell demand below what is left to unload
   a: {
+    carrierMatched: true,
     buy: { price: 4850, supply: 58000, updated: ago(12) },
     sell: { price: 49000, demand: 9200, updated: ago(35) },
     carrier: { supply: 4000, demand: 10000, updated: ago(35) },
   },
   // carrier has no recent market update
   b: {
+    carrierMatched: true,
     buy: { price: 8800, supply: 40000, updated: ago(20) },
     sell: { price: 52000, demand: 60000, updated: ago(20) },
   },
   // station fell out of the top 30 and the watchlist data
-  d: { buyMissing: true, sell: { price: 61000, demand: 30000, updated: ago(15) }, carrierNote: 'Carrier progress unknown: set your carrier ID in Settings.' },
+  d: { buyMissing: true, sell: { price: 61000, demand: 30000, updated: ago(15) }, carrierMatched: true, carrierNote: 'Carrier market not yet updated.' },
   // healthy, fully loaded and part-unloaded
   c: {
+    carrierMatched: true,
     buy: { price: 41900, supply: 30000, updated: ago(10) },
     sell: { price: 60500, demand: 45000, updated: ago(10) },
     carrier: { supply: 8000, demand: 0, updated: ago(240) },
