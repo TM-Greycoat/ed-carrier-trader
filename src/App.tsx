@@ -7,13 +7,15 @@ import { Trades } from './components/Trades';
 import { SettingsView } from './components/SettingsView';
 import { About } from './components/About';
 import { Previews } from './components/Previews';
+import { History } from './components/History';
+import { HistoryPreview } from './components/HistoryPreview';
 import { Watchlist } from './components/Watchlist';
 import { BellIcon } from './components/Card';
 import { registerCarrier } from './lib/carrier';
 import { computeLive, type CarrierData } from './lib/live';
 import { evaluateWatch, type Watch, type WatchData } from './lib/watch';
 
-type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about' | 'previews';
+type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about' | 'previews' | 'histpreview';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
@@ -66,6 +68,7 @@ export function App() {
     ['settings', 'Settings'],
     ['about', 'About'],
     ['previews', 'Previews'],
+    ['histpreview', 'Hist. preview'],
   ];
 
   return (
@@ -85,9 +88,10 @@ export function App() {
         )}
         {tab === 'active' && <Trades mode="active" live={live} settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'watch' && <Watchlist watches={watches} data={watchData} settings={settings} onChange={setWatches} />}
-        {tab === 'history' && <Trades mode="history" settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
+        {tab === 'history' && <History settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} watches={watches} onImport={(s, t, w) => { setSettings(s); setTrades(t); setWatches(w); }} />}
         {tab === 'previews' && <Previews />}
+        {tab === 'histpreview' && <HistoryPreview />}
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>
     </>
