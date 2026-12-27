@@ -10,3 +10,4 @@ export const ageClass = (iso: string) => {
   const h = (Date.now() - Date.parse(iso)) / 36e5;
   return h < 12 ? 'fresh' : h < 48 ? 'ok' : 'stale';
 };
+export const mil = (n: number) => `${(n / 1e6).toFixed(1)}m`;
