@@ -5,6 +5,14 @@ compatibility_date = "2026-12-01"
 [vars]
 REPO = "TM-Greycoat/ed-carrier-trader"
 WORKFLOW = "deploy.yml"
+ALLOWED_ORIGIN = "https://ed-carrier-trader.pages.dev"
 
 [triggers]
 crons = ["*/15 * * * *"]
+
+# The [[d1_databases]] binding (DB) is appended by .github/workflows/deploy-worker.yml, which creates the
+# database on first run and fills in its ID. To deploy by hand, add:
+#   [[d1_databases]]
+#   binding = "DB"
+#   database_name = "ed-carrier-trader"
+#   database_id = "<id from `wrangler d1 create ed-carrier-trader`>"

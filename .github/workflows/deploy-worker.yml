@@ -20,6 +20,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Create the carrier registry database (first run only) and bind it
+        run: |
+          npx --yes wrangler d1 create ed-carrier-trader || true
+          ID=$(npx --yes wrangler d1 list --json | node -e "const l=JSON.parse(require('fs').readFileSync(0,'utf8'));console.log(l.find(d=>d.name==='ed-carrier-trader').uuid)")
+          printf '\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "ed-carrier-trader"\ndatabase_id = "%s"\n' "$ID" >> wrangler.toml
+      - run: npx --yes wrangler d1 migrations apply ed-carrier-trader --remote
       - run: npx --yes wrangler deploy
       - name: Set GitHub token secret for the worker
         run: echo "$DISPATCH_PAT" | npx --yes wrangler secret put GITHUB_TOKEN

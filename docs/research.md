@@ -315,3 +315,9 @@ That is 12 queries per commodity; at roughly 70 commodities, ~840 queries per re
 - Narrowing: Minerals (mined-only), Salvage and rare goods are excluded. Kept: seeded goods (Agronomic Treatment, Tritium, Gold, Silver, Palladium, Platinum, Osmium), the current top-25 spreads, and any commodity whose best buy→sell spread reached 20,000 cr/t within 14 days (`stats.json`, sampled every 6 h). A snapshot alone would drop volatile goods such as Agronomic Treatment.
 - Active trades read the freshest station copy from `market.json`, then the watchlist pool. If absent from both, a warning is shown and the figures are marked unknown ("last seen …").
 - Carrier progress: one name query per run for the callsigns in the `CARRIER_IDS` repo variable, written to `carriers.json`.
+
+### 10.y Carrier registry (D1)
+
+- The app POSTs the user's carrier ID to the scheduler Worker (`/carriers`); the Worker upserts `(id, last_seen)` into D1 and only writes again after 23 h, so a user costs about one row write per day (free tier: 100k/day). IDs unseen for 14 days are deleted by the cron. No IP, headers or device data are read or stored.
+- The cron passes the active IDs as a `carriers` input of the `deploy.yml` dispatch (no read endpoint, no extra secret). The pipeline queries Spansh by name in batches of 50 (about one query per 50 users per run) with `type = Drake-Class Carrier`.
+- Risks: anyone can register arbitrary valid-format IDs (they cost Spansh batch capacity and D1 writes, but not per-IP data). Mitigations: strict format validation, 23 h write throttle, 2,000-ID dispatch limit. A rate limit or Turnstile check can be added if abused.

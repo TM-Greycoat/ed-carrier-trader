@@ -24,7 +24,7 @@ export function computeLive(trades: Trade[], market: MarketData | null, watch: W
   let carrierNote: string | undefined;
   if (!id) carrierNote = 'Carrier progress unknown: set your carrier ID in Settings.';
   else if (!carriers) carrierNote = 'Carrier progress unknown: carrier data not loaded.';
-  else if (!carrier) carrierNote = `Carrier progress unknown: ${id} is not tracked (add it to the CARRIER_IDS repo variable).`;
+  else if (!carrier) carrierNote = `Carrier progress unknown: ${id} isn't in the tracked data yet. It is registered automatically and appears after a refresh or two; if it never does, check the ID.`;
 
   const out: Record<string, LiveStatus> = {};
   for (const t of trades) {

@@ -1,3 +1,4 @@
+import { formatCarrierId, isValidCarrierId } from '../lib/carrier';
 import { normalizeSettings, type Settings, type Trade } from '../lib/types';
 import type { Watch } from '../lib/watch';
 import { NumInput } from './Card';
@@ -11,7 +12,7 @@ interface Props {
 }
 
 export function SettingsView({ settings, trades, watches, onChange, onImport }: Props) {
-  const text = (label: string, key: 'carrierName' | 'carrierId') => (
+  const text = (label: string, key: 'carrierName') => (
     <label>{label}<input value={settings[key]} onChange={(e) => onChange({ ...settings, [key]: e.target.value })} /></label>
   );
   const exportData = () => {
@@ -32,7 +33,13 @@ export function SettingsView({ settings, trades, watches, onChange, onImport }: 
     <div className="card form">
       <h2>Carrier</h2>
       {text('Name', 'carrierName')}
-      {text('Carrier ID (XXX-XXX)', 'carrierId')}
+      <label>Carrier ID (XXX-XXX)
+        <input value={settings.carrierId} placeholder="ABC-123" autoCapitalize="characters" autoComplete="off" spellCheck={false}
+          onChange={(e) => onChange({ ...settings, carrierId: formatCarrierId(e.target.value) })} />
+        {settings.carrierId && !isValidCarrierId(settings.carrierId)
+          ? <small className="red">Expected 3 letters/digits, a dash, then 3 more (e.g. ABC-123).</small>
+          : <small className="muted">Enables load/unload progress on active trades by tracking your carrier's market (see About).</small>}
+      </label>
       <label>Capacity (t)<NumInput value={settings.carrierCapacity} onChange={(n) => onChange({ ...settings, carrierCapacity: n })} /></label>
       <h2>Backup</h2>
       <div className="row">
