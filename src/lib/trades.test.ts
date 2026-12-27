@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findOpportunities, newTrade, opportunityId, tradeProfit } from './trades';
+import { computeStats } from './stats';
 import { formatCarrierId, isValidCarrierId } from './carrier';
 import { evaluateWatch, type Watch, type WatchData } from './watch';
 import { DEFAULT_SETTINGS, type MarketData, type MarketStation } from './types';
@@ -122,5 +123,22 @@ describe('carrier id', () => {
     expect(formatCarrierId('ABC')).toBe('ABC');
     expect(isValidCarrierId('ABC-123')).toBe(true);
     expect(isValidCarrierId('ABC-12')).toBe(false);
+  });
+});
+
+describe('computeStats', () => {
+  const day = 864e5;
+  const done = (ago: number, units: number, commodity = 'Gold') => ({
+    ...newTrade(findOpportunities(data, DEFAULT_SETTINGS, now)[0], new Date(now)),
+    commodity, units, status: 'complete' as const, startedAt: new Date(now - (ago + 1) * day).toISOString(), completedAt: new Date(now - ago * day).toISOString(),
+  });
+  it('filters by range and averages per day over a rolling 30 days', () => {
+    const trades = [done(1, 1000), done(10, 1000), done(60, 1000)];
+    const one = computeStats(trades, 'all', now).perTrade.total;
+    expect(computeStats(trades, '7', now).count).toBe(1);
+    expect(computeStats(trades, '30', now).count).toBe(2);
+    expect(computeStats(trades, 'all', now).count).toBe(3);
+    expect(computeStats(trades, '7', now).perDay30.total).toBeCloseTo((2 * one) / 30);
+    expect(computeStats(trades, 'all', now).buckets.reduce((s, b) => s + b.total, 0)).toBeCloseTo(3 * one);
   });
 });
