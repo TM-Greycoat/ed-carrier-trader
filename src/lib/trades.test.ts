@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findOpportunities, newTrade, opportunityId, tradeProfit } from './trades';
+import { formatCarrierId, isValidCarrierId } from './carrier';
 import { evaluateWatch, type Watch, type WatchData } from './watch';
 import { DEFAULT_SETTINGS, type MarketData, type MarketStation } from './types';
 
@@ -111,5 +112,15 @@ describe('computeLive', () => {
     const viaWatch = computeLive([t], empty, watch, null, '')[t.id];
     expect(viaWatch.buyMissing).toBe(false);
     expect(viaWatch.sellMissing).toBe(true);
+  });
+});
+
+describe('carrier id', () => {
+  it('formats while typing and validates', () => {
+    expect(formatCarrierId('abc123')).toBe('ABC-123');
+    expect(formatCarrierId('ab-c 1234567')).toBe('ABC-123');
+    expect(formatCarrierId('ABC')).toBe('ABC');
+    expect(isValidCarrierId('ABC-123')).toBe(true);
+    expect(isValidCarrierId('ABC-12')).toBe(false);
   });
 });

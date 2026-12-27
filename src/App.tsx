@@ -9,6 +9,7 @@ import { About } from './components/About';
 import { Previews } from './components/Previews';
 import { Watchlist } from './components/Watchlist';
 import { BellIcon } from './components/Card';
+import { registerCarrier } from './lib/carrier';
 import { computeLive, type CarrierData } from './lib/live';
 import { evaluateWatch, type Watch, type WatchData } from './lib/watch';
 
@@ -48,6 +49,8 @@ export function App() {
       .then(setCarriers)
       .catch(() => setCarriers(null));
   }, []);
+
+  useEffect(() => { void registerCarrier(settings.carrierId); }, [settings.carrierId]);
 
   const opps = useMemo(() => (data ? findOpportunities(data, settings) : []), [data, settings]);
   const active = trades.filter((t) => t.status === 'active');

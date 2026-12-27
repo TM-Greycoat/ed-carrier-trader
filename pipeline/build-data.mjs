@@ -31,7 +31,8 @@ const WATCH_MIN_SPREAD = 20000;
 const STATS_DAYS = 14;
 // Known volatile high-value goods that are always worth watching.
 const ALWAYS_WATCH = ['Agronomic Treatment', 'Tritium', 'Gold', 'Silver', 'Palladium', 'Platinum', 'Osmium'];
-const CARRIER_IDS = (process.env.CARRIER_IDS || '').split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean);
+const CARRIER_IDS = [...new Set((process.env.CARRIER_IDS || '').split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean))];
+const CARRIER_BATCH = 50; // IDs per query: one request covers many carriers
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -197,15 +198,18 @@ async function buildWatch(candidates) {
 
 async function buildCarriers() {
   const carriers = {};
-  if (CARRIER_IDS.length) {
-    const rows = await post({ reference_system: 'Sol', filters: { name: { value: CARRIER_IDS } }, size: CARRIER_IDS.length + 5 });
+  for (let i = 0; i < CARRIER_IDS.length; i += CARRIER_BATCH) {
+    const batch = CARRIER_IDS.slice(i, i + CARRIER_BATCH);
+    const rows = await post({ reference_system: 'Sol', filters: { name: { value: batch }, type: { value: ['Drake-Class Carrier'] } }, size: batch.length + 10, page: 0 });
     for (const r of rows) {
-      if (!/carrier/i.test(r.type) || !CARRIER_IDS.includes(String(r.name).toUpperCase())) continue;
+      const id = String(r.name).toUpperCase();
+      if (!batch.includes(id)) continue;
       const market = {};
       for (const m of r.market || []) if (m.supply > 0 || m.demand > 1) market[m.commodity] = { supply: m.supply, demand: m.demand };
-      carriers[String(r.name).toUpperCase()] = { name: r.name, system: r.system_name, updated: r.market_updated_at ?? null, market };
+      carriers[id] = { name: r.name, system: r.system_name, updated: r.market_updated_at ?? null, market };
     }
   }
+  console.log(`Carriers: ${CARRIER_IDS.length} registered, ${Object.keys(carriers).length} found in ${Math.ceil(CARRIER_IDS.length / CARRIER_BATCH)} queries`);
   return { generatedAt: new Date().toISOString(), carriers };
 }
 

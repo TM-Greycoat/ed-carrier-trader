@@ -21,7 +21,7 @@ It finds buy → sell routes between stations near the bubble, suggests carrier 
 - A scheduled GitHub Action (`pipeline/build-data.mjs`) queries the [Spansh](https://spansh.co.uk) station search API server-side, picks the commodities with the biggest price spreads, and writes `market.json`.
 - The Action builds the React app and deploys it with that data to Cloudflare Pages, so the phone never calls Spansh directly (Spansh sends no CORS headers) and API usage stays small.
 - Watchlist data (`watch.json`: best stations per commodity for each pad/stock tier) covers about 40 commodities and is refreshed on rotation, so each commodity is updated roughly hourly (about 80 Spansh queries per run). The list is narrowed to seeded high-value goods, the current top spreads, and anything whose best spread reached 20k/t in the last 14 days (`stats.json`).
-- Active-trade progress needs your carrier tracked: set the repository secret (or variable) `CARRIER_IDS` (comma-separated, e.g. `ABC-123`) and your carrier ID in Settings. The progress bars are hidden unless your carrier ID in Settings matches a tracked carrier. Stations that drop out of both the top-30 and watchlist data are flagged as unknown.
+- Active-trade progress: enter your carrier ID in Settings. The app registers just the ID with the scheduler Worker (Cloudflare D1: ID + last-seen time, deleted after 14 days without contact; no IPs or other data). The Worker passes the registered IDs to the data workflow, which looks them up in batches of 50 per Spansh query and publishes `carriers.json`. The progress bars only show when your ID is in that file. `CARRIER_IDS` (repo secret or variable) can still seed extra IDs. Stations that drop out of both the top-30 and watchlist data are flagged as unknown.
 - A tiny Cloudflare Worker (`worker/`) triggers the Action every 15 minutes, because GitHub's own `schedule` trigger is unreliable. The workflow's hourly schedule stays as a fallback.
 
 Market data originates from players via [EDDN](https://eddn.edcd.io) and is provided by Spansh. See [`docs/research.md`](docs/research.md) for the research and design decisions.
@@ -57,3 +57,8 @@ npm run build
 ## Disclaimer
 
 Unofficial fan project, not affiliated with Frontier Developments. Elite Dangerous is a trademark of Frontier Developments plc.
+
+## Carrier registry setup
+
+1. Give the Cloudflare API token the **D1: Edit** permission (the Worker deploy workflow creates the `ed-carrier-trader` database, applies `worker/migrations` and binds it as `DB`).
+2. After the Worker deploys, set the repo **variable** `REGISTRY_URL` to the Worker URL (`https://ed-carrier-trader-scheduler.<your-subdomain>.workers.dev`, printed by `wrangler deploy`), then re-run the Build & deploy workflow so the app is built with it. Without it, registration is skipped.

@@ -7,6 +7,11 @@ on:
     - cron: '7 * * * *' # fallback only; the Cloudflare worker triggers the 15-minute refresh
   pull_request:
   workflow_dispatch:
+    inputs:
+      carriers:
+        description: Comma-separated carrier IDs registered in the app (sent by the scheduler Worker)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -30,8 +35,10 @@ jobs:
         run: npm run data
         env:
           PAGES_URL: https://${{ vars.CF_PROJECT || 'ed-carrier-trader' }}.pages.dev/
-          CARRIER_IDS: ${{ secrets.CARRIER_IDS || vars.CARRIER_IDS }}
+          CARRIER_IDS: ${{ secrets.CARRIER_IDS }},${{ vars.CARRIER_IDS }},${{ inputs.carriers }}
       - run: npm run build
+        env:
+          VITE_REGISTRY_URL: ${{ vars.REGISTRY_URL }}
       - uses: actions/upload-artifact@v4
         with:
           name: dist
