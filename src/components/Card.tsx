@@ -37,14 +37,15 @@ interface CardProps {
   className?: string;
   legs?: { buy?: LegView; sell?: LegView };
   headerExtra?: ReactNode;
+  onToggle?: () => void; // when set, the whole header row collapses the card
   children?: ReactNode;
 }
 
-export function Card({ commodity, buy, sell, total, distanceLy, className, legs, headerExtra, children }: CardProps) {
+export function Card({ commodity, buy, sell, total, distanceLy, className, legs, headerExtra, onToggle, children }: CardProps) {
   return (
     <div className={`card${className ? ` ${className}` : ''}`}>
-      <div className="hd">
-        <strong>{commodity}</strong>
+      <div className={`hd${onToggle ? ' toggle' : ''}`} {...(onToggle && { role: 'button', tabIndex: 0, 'aria-expanded': true, onClick: onToggle, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } } })}>
+        <strong>{onToggle && <span className="chev">▾</span>}{commodity}</strong>
         <span className="hd-r">{headerExtra}<span className="pill">{cr(sell.price - buy.price)}/t</span></span>
       </div>
       <Leg kind="buy" s={buy} view={legs?.buy} />

@@ -74,8 +74,8 @@ button:disabled { opacity:.55; cursor:default; }
 nav button.on .bell { color:#000; }
 
 .split .val { font:inherit; color:var(--fg); }
-.split .share { height:4px; background:#0b0d12; border-radius:99px; overflow:hidden; margin:3px 0; }
-.split .share > div { height:100%; } .split .share .hauler { background:#fb923c; } .split .share .carrier { background:#4ade80; }
+
+.split .share .hauler { background:#fb923c; } .split .share .carrier { background:#4ade80; }
 
 .range { margin-bottom:10px; width:100%; } .range button { flex:1; }
 .collapse { display:flex; justify-content:space-between; align-items:center; width:100%; background:none; padding:0; color:var(--fg); }
@@ -89,3 +89,9 @@ nav button.on .bell { color:#000; }
 .hbar { margin:4px 0; } .hbar .share { height:6px; background:#0b0d12; border-radius:99px; overflow:hidden; } .hbar .share > div { height:100%; background:#fb923c; }
 .card.summary { display:block; width:100%; text-align:left; color:var(--fg); background:var(--card); }
 .card.summary .row + .row { margin-top:4px; }
+
+.split .share { display:flex; height:6px; background:#0b0d12; border-radius:99px; overflow:hidden; margin:4px 0; }
+.split .share > div { height:100%; }
+.chev { display:inline-block; width:1.2em; font-size:20px; line-height:1; vertical-align:middle; margin-right:4px; }
+.hd.toggle { cursor:pointer; } .indent { padding-left:30px; }
+.stats .unit { margin:6px 0 0; font-size:12px; }

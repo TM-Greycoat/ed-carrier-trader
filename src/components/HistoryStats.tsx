@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { computeStats, type Range, type Split } from '../lib/stats';
-import { cr, num } from '../lib/format';
+import { mil, num } from '../lib/format';
 import type { Trade } from '../lib/types';
 
 const row = (label: string, s: Split | null) => (
   <tr>
     <th scope="row">{label}</th>
-    {(['total', 'loader', 'carrier', 'unloader'] as const).map((k) => <td key={k}>{s ? cr(s[k]) : '–'}</td>)}
+    {(['total', 'loader', 'carrier', 'unloader'] as const).map((k) => <td key={k}>{s ? mil(s[k]) : '–'}</td>)}
   </tr>
 );
 
@@ -21,11 +21,12 @@ export function HistoryStats({ trades, range }: { trades: Trade[]; range: Range 
   return (
     <div className="card stats">
       <button className="collapse" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <strong>Statistics</strong>
-        <span className="muted">{num(s.count)} trades · {cr(s.sum.total)} {open ? '▴' : '▾'}</span>
+        <strong><span className="chev">{open ? '▾' : '▸'}</span>Statistics</strong>
+        <span className="muted">{num(s.count)} trades · {mil(s.sum.total)}</span>
       </button>
       {open && (
         <>
+          <p className="unit muted">All profit figures in millions of credits (m).</p>
           <table className="stats-table">
             <thead>
               <tr><th /><th>Combined</th><th>Loader</th><th>Carrier</th><th>Unloader</th></tr>
@@ -45,7 +46,7 @@ export function HistoryStats({ trades, range }: { trades: Trade[]; range: Range 
           <h3>Total profit per {range === '7' ? 'day' : 'week'}</h3>
           <div className="bars" role="img" aria-label="Profit per period">
             {s.buckets.map((b) => (
-              <div key={b.start} className="bar" title={`${dateLabel(b.start)}: ${cr(b.total)}`}>
+              <div key={b.start} className="bar" title={`${dateLabel(b.start)}: ${mil(b.total)}`}>
                 <div style={{ height: `${(b.total / max) * 100}%` }} />
               </div>
             ))}
@@ -56,7 +57,7 @@ export function HistoryStats({ trades, range }: { trades: Trade[]; range: Range 
               <h3>Top commodities</h3>
               {s.commodities.map((c) => (
                 <div key={c.name} className="hbar">
-                  <div className="row"><span>{c.name} <span className="muted">({c.count})</span></span><span>{cr(c.total)}</span></div>
+                  <div className="row"><span>{c.name} <span className="muted">({c.count})</span></span><span>{mil(c.total)}</span></div>
                   <div className="share"><div style={{ width: `${(c.total / maxC) * 100}%` }} /></div>
                 </div>
               ))}

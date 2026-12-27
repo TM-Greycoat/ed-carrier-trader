@@ -46,8 +46,8 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live, colla
         if (collapsible && !expanded.has(t.id)) {
           return (
             <button key={t.id} className="card summary" aria-expanded={false} onClick={() => setExpanded(new Set(expanded).add(t.id))}>
-              <div className="row"><strong>{t.commodity}</strong><span className="pill">{cr(p.total)}</span></div>
-              <div className="row muted"><span>{num(t.units)} t</span><span>{new Date(t.completedAt ?? t.startedAt).toLocaleDateString()} ▾</span></div>
+              <div className="row"><strong><span className="chev">▸</span>{t.commodity}</strong><span className="pill">{cr(p.total)}</span></div>
+              <div className="row muted indent"><span>{num(t.units)} t</span><span>{new Date(t.completedAt ?? t.startedAt).toLocaleDateString()}</span></div>
             </button>
           );
         }
@@ -70,10 +70,8 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live, colla
             sell={t.sell}
             total={p.total}
             distanceLy={t.distanceLy}
-            headerExtra={<>
-              {state?.warnings.length ? <Warnings items={state.warnings} /> : null}
-              {collapsible && <button className="icon" aria-label="Collapse" title="Collapse" onClick={() => setExpanded((e) => { const n = new Set(e); n.delete(t.id); return n; })}>▴</button>}
-            </>}
+            headerExtra={state?.warnings.length ? <Warnings items={state.warnings} /> : undefined}
+            onToggle={collapsible ? () => setExpanded((e) => { const n = new Set(e); n.delete(t.id); return n; }) : undefined}
             legs={state && lv ? {
               buy: lv.buy ? { price: lv.buy.price, stock: lv.buy.supply, updated: lv.buy.updated, badPrice: state.bad.buyPrice, badStock: state.bad.supply }
                 : state.unknown.buy ? { price: t.buy.price, stock: t.buy.supply, updated: t.buy.updated, badPrice: true, badStock: true, unknown: true } : undefined,
@@ -111,18 +109,20 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live, colla
               {field('Carrier buys at', 'carrierBuyPrice')}
               {field('Carrier sells at', 'carrierSellPrice')}
             </div>
-            <div className="cols3">
-              {([['Loader', p.loader, 'hauler'], ['Carrier', p.carrier, 'carrier'], ['Unloader', p.unloader, 'hauler']] as const).map(([label, value, kind]) => {
-                const share = p.total > 0 ? Math.min(1, Math.max(0, value / p.total)) : 0;
-                return (
-                  <div key={label} className="split">
-                    <div className="muted">{label}</div>
-                    <div className="val">{cr(value)}</div>
-                    <div className="share"><div className={kind} style={{ width: `${share * 100}%` }} /></div>
-                    <div className="val">{p.total > 0 ? `${Math.round(share * 100)}%` : '–'}</div>
-                  </div>
-                );
-              })}
+            <div className="split">
+              <div className="cols3">
+                {([['Loader', p.loader], ['Carrier', p.carrier], ['Unloader', p.unloader]] as const).map(([label, value]) => (
+                  <div key={label}><div className="muted">{label}</div><div className="val">{cr(value)}</div></div>
+                ))}
+              </div>
+              <div className="share" role="img" aria-label="Profit split">
+                {([['hauler', p.loader], ['carrier', p.carrier], ['hauler', p.unloader]] as const).map(([kind, value], i) => (
+                  <div key={i} className={kind} style={{ width: `${p.total > 0 ? Math.min(1, Math.max(0, value / p.total)) * 100 : 0}%` }} />
+                ))}
+              </div>
+              <div className="cols3">
+                {[p.loader, p.carrier, p.unloader].map((value, i) => <div key={i} className="val">{p.total > 0 ? `${Math.round((Math.max(0, value) / p.total) * 100)}%` : '–'}</div>)}
+              </div>
             </div>
             <div className="row muted">
               <span>{edit ? `started ${ageLabel(t.startedAt)} ago` : `completed ${new Date(t.completedAt!).toLocaleDateString()}`}</span>
