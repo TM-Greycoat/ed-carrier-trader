@@ -9,7 +9,7 @@ It finds buy → sell routes between stations near the bubble, suggests carrier 
 ## Features
 
 - **Trade opportunities** – best commodity routes, Inara-style, filterable by distance, pad size (L/M), minimum supply/demand and data age.
-- **Watchlist** – watch a commodity for a buy price below / sell price above your threshold (optional pad size and minimum supply/demand of any, 10k, 25k or 50k); a bell appears on the tab when something matches.
+- **Watchlist** – one card per commodity combines buy and sell watches, with blue buy and green sell thresholds that light up when markets match. Prices appear side by side on desktop and behind a buy/sell toggle on mobile; both threshold indicators remain visible. An unset side shows its best market using the existing watch's pad/stock filters, with a button to set its threshold. Watches support optional pad size and minimum supply/demand of any, 10k, 25k or 50k; a bell appears on the tab when something matches.
 - **Active trades** – pick a trade, then set confirmed carrier prices and quantity. Sliders suggest recommended carrier buy/sell prices for a chosen hauler profit (10k–30k per unit).
 - **Profit breakdown** – loader, unloader and carrier profit for every active and historical trade.
 - **Discord messages** – one-tap copy of a load/unload announcement for the Pilots Trade Network.
