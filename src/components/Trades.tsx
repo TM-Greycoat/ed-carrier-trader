@@ -1,7 +1,7 @@
 import { MAX_HAULER_PROFIT, MIN_HAULER_PROFIT, type Settings, type Trade } from '../lib/types';
 import { tradeProfit } from '../lib/trades';
 import { discordMessage } from '../lib/discord';
-import { ageLabel, cr, num } from '../lib/format';
+import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { tradeState, type LiveStatus } from '../lib/status';
 import { Card, ConfirmButton, CopyButton, NumInput, TickIcon, TrashIcon, UndoIcon, WarnIcon } from './Card';
 import { useState } from 'react';
@@ -76,7 +76,9 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live }: Pro
                   : state.loadPct < 1
                     ? <Progress label="Loading" pct={state.loadPct} units={t.units} />
                     : <Progress label="Unloading" pct={state.unloadPct} units={t.units} />}
-                <small>{state.loadPct != null && state.carrierUpdated ? `Carrier market updated ${ageLabel(state.carrierUpdated)} ago` : (state.carrierNote ?? 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)')}</small>
+                <small>{state.loadPct != null && state.carrierUpdated
+                  ? <span className={`age ${ageClass(state.carrierUpdated)}`}>● Carrier market updated {ageLabel(state.carrierUpdated)} ago</span>
+                  : (state.carrierNote ?? 'No recent carrier market update (needs a pilot docked with EDMC/EDDN)')}</small>
               </div>
             )}
             {edit && (
@@ -110,8 +112,18 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live }: Pro
                   <div key={i} className={kind} style={{ width: `${p.total > 0 ? Math.min(1, Math.max(0, value / p.total)) * 100 : 0}%` }} />
                 ))}
               </div>
-              <div className="cols3">
-                {[p.loader, p.carrier, p.unloader].map((value, i) => <div key={i} className="val">{p.total > 0 ? `${Math.round((Math.max(0, value) / p.total) * 100)}%` : '–'}</div>)}
+              <div className="pcts">
+                {(() => {
+                  const share = (v: number) => (p.total > 0 ? Math.min(1, Math.max(0, v / p.total)) : 0);
+                  const label = (v: number) => (p.total > 0 ? `${Math.round(share(v) * 100)}%` : '–');
+                  return (
+                    <>
+                      <span style={{ left: 0 }}>{label(p.loader)}</span>
+                      <span style={{ left: `${(share(p.loader) + share(p.carrier) / 2) * 100}%`, transform: 'translateX(-50%)' }}>{label(p.carrier)}</span>
+                      <span style={{ right: 0 }}>{label(p.unloader)}</span>
+                    </>
+                  );
+                })()}
               </div>
             </div>
             <div className="row muted">

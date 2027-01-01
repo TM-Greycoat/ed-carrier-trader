@@ -6,7 +6,7 @@ import { Opportunities } from './components/Opportunities';
 import { Trades } from './components/Trades';
 import { SettingsView } from './components/SettingsView';
 import { About } from './components/About';
-import { NavPreview } from './components/NavPreview';
+import { Nav, NAV_ICONS, type NavItem } from './components/Nav';
 import { History } from './components/History';
 import { Watchlist } from './components/Watchlist';
 import { BellIcon } from './components/Card';
@@ -14,7 +14,7 @@ import { registerCarrier } from './lib/carrier';
 import { computeLive, type CarrierData } from './lib/live';
 import { evaluateWatch, type Watch, type WatchData } from './lib/watch';
 
-type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about' | 'navpreview';
+type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
@@ -59,25 +59,19 @@ export function App() {
   const live = useMemo(() => computeLive(active, data, watchData, carriers, settings.carrierId), [active, data, watchData, carriers, settings.carrierId]);
   const done = trades.filter((t) => t.status === 'complete');
   const hasWatchHits = watches.some((w) => evaluateWatch(w, watchData, settings).matches.length > 0);
-  const tabs: [Tab, ReactNode][] = [
-    ['opps', 'Trades'],
-    ['active', `Active (${active.length})`],
-    ['history', 'History'],
-    ['watch', <>Watchlist{hasWatchHits && <span className="bell" aria-label="Watchlist has matches"><BellIcon /></span>}</>],
-    ['settings', 'Settings'],
-    ['about', 'About'],
-    ['navpreview', 'Nav preview'],
+  const tabs: NavItem[] = [
+    { key: 'opps', label: 'Trades', icon: NAV_ICONS.opps },
+    { key: 'active', label: 'Active', icon: NAV_ICONS.active, badge: active.length > 0 && <span className="nav-count">{active.length}</span> },
+    { key: 'history', label: 'History', icon: NAV_ICONS.history },
+    { key: 'watch', label: 'Watchlist', icon: NAV_ICONS.watch, badge: hasWatchHits && <span className="bell" aria-label="Watchlist has matches"><BellIcon /></span> },
+    { key: 'settings', label: 'Settings', icon: NAV_ICONS.settings },
+    { key: 'about', label: 'About', icon: NAV_ICONS.about },
   ];
 
   return (
     <>
       <header>
         <h1>{settings.carrierName || 'Carrier Trader'}{settings.carrierId && <small> {settings.carrierId}</small>}</h1>
-        <nav>
-          {tabs.map(([k, l]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
-          ))}
-        </nav>
       </header>
       <main>
         {tab === 'opps' && (
@@ -88,9 +82,9 @@ export function App() {
         {tab === 'watch' && <Watchlist watches={watches} data={watchData} settings={settings} onChange={setWatches} />}
         {tab === 'history' && <History settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} watches={watches} onImport={(s, t, w) => { setSettings(s); setTrades(t); setWatches(w); }} />}
-        {tab === 'navpreview' && <NavPreview />}
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>
+      <Nav items={tabs} tab={tab} onTab={(k) => setTab(k as Tab)} />
     </>
   );
 }

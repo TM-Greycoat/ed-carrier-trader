@@ -47,12 +47,8 @@ export function Opportunities({ data, error, opps, settings, activeIds, onReload
       {opps.slice(0, 100).map((o) => {
         const dup = activeIds.has(o.id);
         return (
-          <Card key={o.id} className={dup ? 'dup' : undefined} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit} distanceLy={o.distanceLy} units={o.units}>
-            <div className="row">
-              <span />
-              <button disabled={dup} onClick={() => onSelect(newTrade(o))}>{dup ? 'Already active' : 'Select'}</button>
-            </div>
-          </Card>
+          <Card key={o.id} className={dup ? 'dup' : undefined} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit} distanceLy={o.distanceLy} units={o.units}
+            headerAction={<button className="add" disabled={dup} aria-label={dup ? 'Already active' : `Select ${o.commodity} trade`} title={dup ? 'Already active' : 'Select trade'} onClick={() => onSelect(newTrade(o))}>+</button>} />
         );
       })}
       {data && opps.length === 0 && <p>No routes match your settings. Try lowering the minimum profit/stock or raising the max data age.</p>}
