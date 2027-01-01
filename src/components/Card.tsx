@@ -40,16 +40,18 @@ interface CardProps {
   className?: string;
   legs?: { buy?: LegView; sell?: LegView };
   headerExtra?: ReactNode;
+  headerAction?: ReactNode;
   children?: ReactNode;
 }
 
-export function Card({ commodity, buy, sell, total, distanceLy, units, className, legs, headerExtra, children }: CardProps) {
+export function Card({ commodity, buy, sell, total, distanceLy, units, className, legs, headerExtra, headerAction, children }: CardProps) {
   return (
     <div className={`card${className ? ` ${className}` : ''}`}>
       <Banner commodity={commodity}>
         {headerExtra}
         <span className="pill ly">{distanceLy.toFixed(1)} ly</span>
         <span className="pill">{cr(sell.price - buy.price)}/t</span>
+        {headerAction}
       </Banner>
       <Leg kind="buy" s={buy} view={legs?.buy} />
       <Leg kind="sell" s={sell} view={legs?.sell} />
