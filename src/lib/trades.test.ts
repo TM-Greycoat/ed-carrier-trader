@@ -65,6 +65,21 @@ describe('normalizeSettings', () => {
   });
 });
 
+describe('sortTrades', () => {
+  it('sorts by column and breaks ties newest first', async () => {
+    const { sortTrades } = await import('./history');
+    const base = newTrade(findOpportunities(data, DEFAULT_SETTINGS, now)[0]);
+    const trades = [
+      { ...base, id: 'old', units: 100, completedAt: '2026-01-01T00:00:00Z' },
+      { ...base, id: 'new', units: 100, completedAt: '2026-02-01T00:00:00Z' },
+      { ...base, id: 'big', units: 900, completedAt: '2025-01-01T00:00:00Z' },
+    ];
+    expect(sortTrades(trades, { key: 'date', dir: 'desc' }).map((t) => t.id)).toEqual(['new', 'old', 'big']);
+    expect(sortTrades(trades, { key: 'units', dir: 'asc' }).map((t) => t.id)).toEqual(['new', 'old', 'big']);
+    expect(sortTrades(trades, { key: 'profit', dir: 'desc' }).map((t) => t.id)).toEqual(['big', 'new', 'old']);
+  });
+});
+
 describe('opportunityId', () => {
   it('recovers the opportunity id from a trade id', () => {
     const [o] = findOpportunities(data, DEFAULT_SETTINGS, now);

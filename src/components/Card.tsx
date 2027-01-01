@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { MarketStation } from '../lib/types';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
+import { StationName } from './Station';
 
 const pads = (s: MarketStation) => (s.largePads > 0 ? 'L' : 'M');
 
@@ -15,7 +16,7 @@ function Leg({ kind, s, view }: { kind: 'buy' | 'sell'; s: MarketStation; view?:
     <div className={`leg ${kind}`}>
       <b>{kind === 'buy' ? 'BUY' : 'SELL'}</b>
       <div>
-        <div>{s.name}</div>
+        <div><StationName station={s} /></div>
         <small>{s.system}</small>
         <small>{s.type} · {pads(s)} pads{s.distanceToArrival != null && ` · ${num(s.distanceToArrival)} ls`}</small>
       </div>

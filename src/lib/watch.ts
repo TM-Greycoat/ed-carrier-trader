@@ -42,7 +42,11 @@ export function evaluateWatch(w: Watch, data: WatchData | null, st: Settings, no
   const idx = side?.[w.pad === 'L' ? 'L' : 'any'][w.minStock];
   if (!side || !idx) return { matches: [], best: null, known: false };
   const list = idx.map((i) => side.stations[i]);
-  const fresh = list.filter((s) => ageHours(s.updated, now) <= st.maxAgeDays * 24);
+  // best price first; equal prices by most recently updated
+  const dir = w.side === 'buy' ? 1 : -1;
+  const fresh = list
+    .filter((s) => ageHours(s.updated, now) <= st.maxAgeDays * 24)
+    .sort((a, b) => dir * (a.price - b.price) || Date.parse(b.updated) - Date.parse(a.updated));
   const matches = fresh.filter((s) => (w.side === 'buy' ? s.price < w.threshold : s.price > w.threshold));
   return { matches, best: fresh[0] ?? null, known: true };
 }

@@ -65,6 +65,17 @@ describe('combined watchlist cards', () => {
     expect(html.match(/watch-indicator hit/g)).toHaveLength(1);
   });
 
+  it('orders matches by price then latest update, showing 3 until expanded', () => {
+    const at = (name: string, price: number, hour: number) => ({ ...station(name, price), updated: `2026-01-01T${hour}:00:00Z` });
+    const stations = [at('Fourth', 4300, 12), at('Older', 4200, 10), at('Newer', 4200, 11), at('Best', 4000, 10), at('Fifth', 4400, 12)];
+    const many: WatchData = { ...data, commodities: { Silver: { ...data.commodities.Silver, buy: { stations, any: {}, L: { '25000': [0, 1, 2, 3, 4] } } } } };
+    const html = render([buy], many);
+    expect(html.match(/Best<|Newer<|Older</g)).toEqual(['Best<', 'Newer<', 'Older<']);
+    expect(html).not.toContain('Fourth');
+    expect(html).toContain('Show 2 more matches');
+    expect(html).toContain('aria-label="Coriolis Starport"');
+  });
+
   it('does not light indicators or invent best prices when data is missing or stale', () => {
     for (const marketData of [null, data]) {
       vi.setSystemTime(new Date('2026-02-01T00:00:00Z'));

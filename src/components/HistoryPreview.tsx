@@ -1,11 +1,20 @@
-// Temporary design-review tab: the real History view fed with dummy completed trades.
+// Temporary design-review tab: candidate History table formats fed with dummy completed trades.
 import { useState } from 'react';
 import { DEFAULT_SETTINGS, type MarketStation, type Trade } from '../lib/types';
-import { History } from './History';
+import { inRange, RANGES, type Range } from '../lib/stats';
+import { HistoryStats } from './HistoryStats';
+import { HistoryTable, type TableVariant } from './HistoryTable';
+
+const FORMATS: { key: TableVariant; label: string; note: string }[] = [
+  { key: 'ledger', label: '1 · Ledger', note: 'Compact striped rows, all columns on one line (scrolls sideways on narrow screens).' },
+  { key: 'cards', label: '2 · Row cards', note: 'Each trade is a separate panel; on mobile it wraps into a small card with no sideways scrolling.' },
+  { key: 'ruled', label: '3 · Profit bars', note: 'Ruled table with a bar behind each profit to compare trades at a glance (scrolls sideways on narrow screens).' },
+];
 
 const DAY = 864e5;
-const station = (name: string, system: string, price: number): MarketStation => ({
-  name, system, x: 0, y: 0, z: 0, type: 'Coriolis Starport', largePads: 6, mediumPads: 4, distanceToArrival: 500,
+const TYPES = ['Coriolis Starport', 'Orbis Starport', 'Ocellus Starport', 'Outpost', 'Asteroid base', 'Dodec Starport'];
+const station = (name: string, system: string, price: number, type: string): MarketStation => ({
+  name, system, x: 0, y: 0, z: 0, type, largePads: 6, mediumPads: 4, distanceToArrival: 500,
   updated: new Date().toISOString(), price, supply: 50000, demand: 50000,
 });
 const DUMMY: [string, number, number, number, number, number][] = [
@@ -20,7 +29,7 @@ const trade = ([commodity, buy, sell, units, ago, took]: (typeof DUMMY)[number],
   const done = Date.now() - ago * DAY;
   const margin = sell - buy;
   return {
-    id: `h${i}`, commodity, buy: station('Buy Hub', 'Bhadaba', buy), sell: station('Sell Port', 'Lave', sell), distanceLy: 62.4, units,
+    id: `h${i}`, commodity, buy: station('Buy Hub', 'Bhadaba', buy, TYPES[i % TYPES.length]), sell: station('Sell Port', 'Lave', sell, TYPES[(i + 1) % TYPES.length]), distanceLy: 62.4, units,
     carrierBuyPrice: buy + 10000, carrierSellPrice: sell - 10000 - Math.round(margin * 0.02), loadProfit: 10000, unloadProfit: 10000,
     status: 'complete', startedAt: new Date(done - took * DAY).toISOString(), completedAt: new Date(done).toISOString(),
   };
@@ -28,11 +37,23 @@ const trade = ([commodity, buy, sell, units, ago, took]: (typeof DUMMY)[number],
 
 export function HistoryPreview() {
   const [trades, setTrades] = useState(DUMMY.map(trade));
+  const [format, setFormat] = useState(FORMATS[0]);
+  const [range, setRange] = useState<Range>('30');
+  const done = trades.filter((t) => t.status === 'complete');
   return (
     <>
-      <p className="muted">Temporary design review: History with dummy completed trades (14 trades over ~100 days).</p>
-      <History
-        trades={trades}
+      <p className="muted">Temporary design review: 3 History table formats with dummy trades. Restore and delete only affect this preview.</p>
+      <span className="seg range" role="group" aria-label="Table format">
+        {FORMATS.map((f) => <button key={f.key} className={format === f ? 'on' : ''} aria-pressed={format === f} onClick={() => setFormat(f)}>{f.label}</button>)}
+      </span>
+      <p className="hint">{format.note}</p>
+      <span className="seg range" role="group" aria-label="History range">
+        {RANGES.map((r) => <button key={r.key} className={range === r.key ? 'on' : ''} onClick={() => setRange(r.key)}>{r.label}</button>)}
+      </span>
+      <HistoryStats trades={done} range={range} />
+      <HistoryTable
+        variant={format.key}
+        trades={inRange(done, range)}
         settings={DEFAULT_SETTINGS}
         onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))}
         onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))}
