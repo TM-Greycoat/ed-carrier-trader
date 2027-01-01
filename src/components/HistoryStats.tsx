@@ -1,70 +1,69 @@
-import { useState } from 'react';
-import { computeStats, type Range, type Split } from '../lib/stats';
+import { computeStats, type Split, type Stats } from '../lib/stats';
+import type { Range } from '../lib/stats';
 import { mil, num } from '../lib/format';
 import type { Trade } from '../lib/types';
 
-const row = (label: string, s: Split | null) => (
-  <tr>
-    <th scope="row">{label}</th>
-    {(['total', 'loader', 'carrier', 'unloader'] as const).map((k) => <td key={k}>{s ? mil(s[k]) : '–'}</td>)}
-  </tr>
-);
+const ROLES = [['loader', 'Loader', '#38bdf8'], ['carrier', 'Carrier', '#ff7100'], ['unloader', 'Unloader', '#4ade80']] as const;
+const pct = (value: number, total: number) => (total > 0 ? (Math.max(0, value) / total) * 100 : 0);
+const hours = (h: number | null) => (h == null ? '–' : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} d`);
+const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
-const hours = (h: number) => (h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} d`);
+const facts = (s: Stats): [string, string][] => [
+  ['Trades', num(s.count)], ['Tonnes moved', `${num(s.tonnes)} t`], ['Avg per trade', mil(s.perTrade.total)],
+  ['Avg per day (30d)', mil(s.perDay30.total)], ['Best trade', s.best ? `${mil(s.best.profit.total)} ${s.best.trade.commodity}` : '–'], ['Avg time', hours(s.avgDurationHours)],
+];
+
+function SplitBar({ split }: { split: Split }) {
+  return (
+    <>
+      <div className="rp-split">{ROLES.map(([k, , colour]) => <div key={k} style={{ width: `${pct(split[k], split.total)}%`, background: colour }} />)}</div>
+      <div className="cols3">{ROLES.map(([k, label, colour]) => <div key={k}><small><span className="rp-dot" style={{ background: colour }} />{label}</small>{mil(split[k])}</div>)}</div>
+    </>
+  );
+}
+
+function Leaderboard({ s }: { s: Stats }) {
+  const top = Math.max(1, ...s.commodities.map((c) => c.total));
+  return (
+    <div className="card">
+      <small>Commodity leaderboard</small>
+      {s.commodities.map((c, i) => (
+        <div className="rp-rank" key={c.name} style={{ '--share': `${(c.total / top) * 100}%` } as React.CSSProperties}>
+          <span>{i + 1}. {c.name} <span className="muted">({c.count})</span></span><strong>{mil(c.total)}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ProfitChart({ s }: { s: Stats }) {
+  const max = Math.max(1, ...s.buckets.map((b) => b.total));
+  const step = Math.ceil(s.buckets.length / 6); // keep the date labels from crowding
+  return (
+    <div className="card">
+      <small>Profit over time</small>
+      <div className="chart" role="img" aria-label="Profit per period">
+        <div className="y-axis"><span>{mil(max)}</span><span>{mil(max / 2)}</span><span>0</span></div>
+        <div className="plot">
+          {s.buckets.map((b) => <div key={b.start} className="bar" title={`${date(b.start)}: ${mil(b.total)}`}><div style={{ height: `${(b.total / max) * 100}%` }} /></div>)}
+        </div>
+        <div className="x-axis">
+          {s.buckets.map((b, i) => <span key={b.start}>{i % step === 0 ? date(b.start) : ''}</span>)}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function HistoryStats({ trades, range }: { trades: Trade[]; range: Range }) {
-  const [open, setOpen] = useState(false);
   const s = computeStats(trades, range);
-  const max = Math.max(1, ...s.buckets.map((b) => b.total));
-  const maxC = Math.max(1, ...s.commodities.map((c) => c.total));
-  const dateLabel = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   return (
-    <div className="card stats">
-      <button className="collapse" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <strong><span className="chev">{open ? '▾' : '▸'}</span>Statistics</strong>
-        <span className="muted">{num(s.count)} trades · {mil(s.sum.total)}</span>
-      </button>
-      {open && (
-        <>
-          <p className="unit muted">All profit figures in millions of credits (m).</p>
-          <table className="stats-table">
-            <thead>
-              <tr><th /><th>Combined</th><th>Loader</th><th>Carrier</th><th>Unloader</th></tr>
-            </thead>
-            <tbody>
-              {row('Total profit', s.sum)}
-              {row('Avg per trade', s.count ? s.perTrade : null)}
-              {row('Avg per day (last 30 days)', s.perDay30)}
-              {s.best && row(`Best trade (${s.best.trade.commodity})`, s.best.profit)}
-            </tbody>
-          </table>
-          <div className="tiles">
-            <div><div className="muted">Trades</div>{num(s.count)}</div>
-            <div><div className="muted">Tonnes moved</div>{num(s.tonnes)} t</div>
-            <div><div className="muted">Avg time to complete</div>{s.avgDurationHours == null ? '–' : hours(s.avgDurationHours)}</div>
-          </div>
-          <h3>Total profit per {range === '7' ? 'day' : 'week'}</h3>
-          <div className="bars" role="img" aria-label="Profit per period">
-            {s.buckets.map((b) => (
-              <div key={b.start} className="bar" title={`${dateLabel(b.start)}: ${mil(b.total)}`}>
-                <div style={{ height: `${(b.total / max) * 100}%` }} />
-              </div>
-            ))}
-          </div>
-          <div className="row muted"><small>{dateLabel(s.buckets[0].start)}</small><small>now</small></div>
-          {!!s.commodities.length && (
-            <>
-              <h3>Top commodities</h3>
-              {s.commodities.map((c) => (
-                <div key={c.name} className="hbar">
-                  <div className="row"><span>{c.name} <span className="muted">({c.count})</span></span><span>{mil(c.total)}</span></div>
-                  <div className="share"><div style={{ width: `${(c.total / maxC) * 100}%` }} /></div>
-                </div>
-              ))}
-            </>
-          )}
-        </>
-      )}
-    </div>
+    <>
+      <div className="card rp-hero"><small>Total profit</small><b>{mil(s.sum.total)}</b><SplitBar split={s.sum} /></div>
+      <div className="tiles">{facts(s).map(([label, value]) => <div className="card" key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+      {!!s.commodities.length && <Leaderboard s={s} />}
+      <ProfitChart s={s} />
+      <p className="hint">All profit figures are in millions of credits (m).</p>
+    </>
   );
 }

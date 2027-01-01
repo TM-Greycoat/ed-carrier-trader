@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { MarketStation } from '../lib/types';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { StationName } from './Station';
+import { Banner } from './CommodityIcon';
 
 const pads = (s: MarketStation) => (s.largePads > 0 ? 'L' : 'M');
 
@@ -35,26 +36,24 @@ interface CardProps {
   sell: MarketStation;
   total: number;
   distanceLy: number;
+  units: number;
   className?: string;
   legs?: { buy?: LegView; sell?: LegView };
   headerExtra?: ReactNode;
   children?: ReactNode;
 }
 
-export function Card({ commodity, buy, sell, total, distanceLy, className, legs, headerExtra, children }: CardProps) {
+export function Card({ commodity, buy, sell, total, distanceLy, units, className, legs, headerExtra, children }: CardProps) {
   return (
     <div className={`card${className ? ` ${className}` : ''}`}>
-      <div className="hd">
-        <strong>{commodity}</strong>
-        <span className="hd-r">{headerExtra}<span className="pill">{cr(sell.price - buy.price)}/t</span></span>
-      </div>
+      <Banner commodity={commodity}>
+        {headerExtra}
+        <span className="pill ly">{distanceLy.toFixed(1)} ly</span>
+        <span className="pill">{cr(sell.price - buy.price)}/t</span>
+      </Banner>
       <Leg kind="buy" s={buy} view={legs?.buy} />
-      <div className="link">
-        <svg viewBox="0 0 12 28" aria-hidden="true"><path d="M6 0V20" strokeDasharray="3 3" /><path d="M1 17l5 8 5-8" /></svg>
-        <b>{distanceLy.toFixed(1)} ly</b>
-      </div>
       <Leg kind="sell" s={sell} view={legs?.sell} />
-      <div className="total">Total profit {cr(total)}</div>
+      <div className="total"><span className="pill tons">{num(units)} t</span><span>Total profit {cr(total)}</span></div>
       {children}
     </div>
   );

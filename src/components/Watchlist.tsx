@@ -4,6 +4,7 @@ import { evaluateWatch, STOCK_TIERS, stockLabel, watchRule, type Watch, type Wat
 import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { ConfirmButton, NumInput, TrashIcon } from './Card';
 import { StationName } from './Station';
+import { Banner } from './CommodityIcon';
 
 interface Props {
   watches: Watch[];
@@ -108,7 +109,7 @@ function WatchCard({ commodity, watches, data, settings, onEdit }: {
     : r.matches.length ? `${r.matches.length} match${r.matches.length > 1 ? 'es' : ''}` : r.known ? 'No match' : 'No data';
   return (
     <div className="card watch-card">
-      <strong>{commodity}</strong>
+      <Banner commodity={commodity} />
       <div className="watch-thresholds">
         {sides.map(({ side, results }) => (
           <div key={side} className={`watch-summary ${side}`}>
