@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Settings, Trade } from '../lib/types';
 import { inRange, RANGES, type Range } from '../lib/stats';
 import { HistoryStats } from './HistoryStats';
-import { Trades } from './Trades';
+import { HistoryTable } from './HistoryTable';
 
 interface Props {
   trades: Trade[]; // completed trades
@@ -20,8 +20,9 @@ export function History({ trades, settings, onChange, onDelete }: Props) {
         {RANGES.map((r) => <button key={r.key} className={range === r.key ? 'on' : ''} onClick={() => setRange(r.key)}>{r.label}</button>)}
       </span>
       <HistoryStats trades={trades} range={range} />
-      {trades.length > 0 && !shown.length && <p className="muted">No trades completed in this range.</p>}
-      <Trades mode="history" collapsible settings={settings} trades={shown} onChange={onChange} onDelete={onDelete} />
+      {shown.length
+        ? <HistoryTable settings={settings} trades={shown} onChange={onChange} onDelete={onDelete} />
+        : <p className="muted">{trades.length ? 'No trades completed in this range.' : 'No completed trades yet.'}</p>}
     </>
   );
 }
