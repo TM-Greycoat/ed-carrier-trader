@@ -68,7 +68,27 @@ button:disabled { opacity:.55; cursor:default; }
 .tip div + div { margin-top:4px; }
 
 /* --- watchlist --- */
-.watch { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+.watch-card .buy { --side:#38bdf8; }
+.watch-card .sell { --side:#4ade80; }
+.watch-thresholds, .watch-markets { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px; margin-top:8px; }
+.watch-summary { min-width:0; }
+.watch-indicator { display:flex; align-items:center; gap:8px; padding:8px; border:1px solid #2a3142; border-radius:6px; margin-bottom:4px; }
+.watch-indicator strong { font-size:13px; color:var(--side); }
+.watch-light { width:9px; height:9px; flex-shrink:0; border-radius:50%; background:#222836; border:1px solid var(--side); }
+.watch-indicator.hit { border-color:var(--side); background:#0f131b; }
+.watch-indicator.hit .watch-light { background:var(--side); box-shadow:0 0 8px var(--side); }
+.watch-side { min-width:0; }
+.watch-side h2 { color:var(--side); margin-top:0; }
+.watch-card .leg .profit { color:var(--side); }
+.watch-card .leg > div { min-width:0; overflow-wrap:anywhere; }
+.watch-toggle { display:none; }
+@media (max-width:600px) {
+  .watch-toggle { display:inline-flex; margin-top:8px; }
+  .watch-toggle button.on { background:var(--side); }
+  .watch-markets { grid-template-columns:minmax(0,1fr); }
+  .watch-side { display:none; }
+  .watch-side.visible { display:block; }
+}
 .badge { font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px; white-space:nowrap; } .badge.hit { background:#14532d; color:#4ade80; } .badge.none { background:#222836; color:var(--mut); } .badge.unk { background:#3b2f0b; color:#facc15; }
 .bell { display:inline-flex; vertical-align:middle; margin-left:4px; color:#facc15; } .bell svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 nav button.on .bell { color:#000; }
