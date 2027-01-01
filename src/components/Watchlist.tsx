@@ -3,6 +3,7 @@ import type { MarketStation, Settings } from '../lib/types';
 import { evaluateWatch, STOCK_TIERS, stockLabel, watchRule, type Watch, type WatchData, type WatchResult } from '../lib/watch';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { ConfirmButton, NumInput, TrashIcon } from './Card';
+import { StationName } from './Station';
 
 interface Props {
   watches: Watch[];
@@ -15,7 +16,7 @@ function Match({ s, side }: { s: MarketStation; side: 'buy' | 'sell' }) {
   return (
     <div className={`leg ${side}`} style={{ gridTemplateColumns: '1fr auto' }}>
       <div>
-        {s.name}
+        <StationName station={s} />
         <small>{s.system} · {s.largePads > 0 ? 'L' : 'M'} pads{s.distanceToArrival != null && ` · ${num(s.distanceToArrival)} ls`}</small>
       </div>
       <div className="r">
@@ -24,6 +25,23 @@ function Match({ s, side }: { s: MarketStation; side: 'buy' | 'sell' }) {
         <span className={`age ${ageClass(s.updated)}`}>● {ageLabel(s.updated)} ago</span>
       </div>
     </div>
+  );
+}
+
+const MATCH_LIMIT = 3;
+
+function Matches({ stations, side }: { stations: MarketStation[]; side: 'buy' | 'sell' }) {
+  const [all, setAll] = useState(false);
+  const extra = stations.length - MATCH_LIMIT;
+  return (
+    <>
+      {(all ? stations : stations.slice(0, MATCH_LIMIT)).map((s) => <Match key={s.system + s.name} s={s} side={side} />)}
+      {extra > 0 && (
+        <button className="more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? 'Show fewer' : `Show ${extra} more match${extra > 1 ? 'es' : ''}`}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -50,7 +68,7 @@ function WatchForm({ commodities, data, initial, onSave, onCancel }: { commoditi
         </span>
       </label>
       <label>Price threshold (cr)<NumInput value={threshold} onChange={setThreshold} /></label>
-      {best && <p className="hint">Current best: {cr(best.price)} at {best.name}</p>}
+      {best && <p className="hint">Current best: {cr(best.price)} at <StationName station={best} /></p>}
       <label>Min station pad size (M includes L)
         <span className="seg">{(['M', 'L'] as const).map((p) => <button key={p} className={pad === p ? 'on' : ''} onClick={() => setPad(p)}>{p}</button>)}</span>
       </label>
@@ -112,7 +130,7 @@ function WatchCard({ commodity, watches, data, settings, onEdit, onDelete }: {
               <div key={w.id}>
                 {w.id && <small>{watchRule(w)}</small>}
                 <small>{w.pad} pads · {w.minStock === 0 ? 'any' : `min ${num(w.minStock)} t`} {side === 'buy' ? 'supply' : 'demand'} · surface excluded</small>
-                {w.id && r.matches.length ? r.matches.map((s) => <Match key={s.system + s.name} s={s} side={side} />)
+                {w.id && r.matches.length ? <Matches stations={r.matches} side={side} />
                   : r.best ? <><p className="hint">Best market{w.id ? ' · threshold not met' : ''}</p><Match s={r.best} side={side} /></>
                     : <p className="muted">{r.known ? 'No fresh markets available.' : 'No market data available.'}</p>}
                 <div className="row">
