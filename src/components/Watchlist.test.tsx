@@ -72,7 +72,7 @@ describe('combined watchlist cards', () => {
     const html = render([buy], many);
     expect(html.match(/Best<|Newer<|Older</g)).toEqual(['Best<', 'Newer<', 'Older<']);
     expect(html).not.toContain('Fourth');
-    expect(html).toContain('Show 2 more matches');
+    expect(html).toContain('+ 2 more matching markets');
     expect(html).toContain('aria-label="Coriolis Starport"');
   });
 

@@ -8,7 +8,6 @@ import { useState } from 'react';
 
 interface Props {
   mode: 'active' | 'history';
-  collapsible?: boolean; // cards start collapsed to key details (commodity, units, total profit, date)
   trades: Trade[];
   settings: Settings;
   onChange: (t: Trade) => void;
@@ -35,22 +34,13 @@ function Warnings({ items }: { items: string[] }) {
   );
 }
 
-export function Trades({ mode, trades, settings, onChange, onDelete, live, collapsible }: Props) {
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+export function Trades({ mode, trades, settings, onChange, onDelete, live }: Props) {
   if (!trades.length) return <p>{mode === 'active' ? 'No active trades. Select one from the Trades tab.' : 'No completed trades yet.'}</p>;
   return (
     <>
       {trades.map((t) => {
         const p = tradeProfit(t);
         const edit = mode === 'active';
-        if (collapsible && !expanded.has(t.id)) {
-          return (
-            <button key={t.id} className="card summary" aria-expanded={false} onClick={() => setExpanded(new Set(expanded).add(t.id))}>
-              <div className="row"><strong><span className="chev">▸</span>{t.commodity}</strong><span className="pill">{cr(p.total)}</span></div>
-              <div className="row muted indent"><span>{num(t.units)} t</span><span>{new Date(t.completedAt ?? t.startedAt).toLocaleDateString()}</span></div>
-            </button>
-          );
-        }
         const state = edit && live ? tradeState(t, live[t.id]) : null;
         const lv = live?.[t.id];
         const clamp = (n: number) => Math.min(MAX_HAULER_PROFIT, Math.max(MIN_HAULER_PROFIT, n));
@@ -71,7 +61,6 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live, colla
             total={p.total}
             distanceLy={t.distanceLy}
             headerExtra={state?.warnings.length ? <Warnings items={state.warnings} /> : undefined}
-            onToggle={collapsible ? () => setExpanded((e) => { const n = new Set(e); n.delete(t.id); return n; }) : undefined}
             legs={state && lv ? {
               buy: lv.buy ? { price: lv.buy.price, stock: lv.buy.supply, updated: lv.buy.updated, badPrice: state.bad.buyPrice, badStock: state.bad.supply }
                 : state.unknown.buy ? { price: t.buy.price, stock: t.buy.supply, updated: t.buy.updated, badPrice: true, badStock: true, unknown: true } : undefined,

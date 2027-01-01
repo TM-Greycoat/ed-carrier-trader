@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MarketStation, Settings } from '../lib/types';
 import { evaluateWatch, STOCK_TIERS, stockLabel, watchRule, type Watch, type WatchData, type WatchResult } from '../lib/watch';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
@@ -38,15 +38,20 @@ function Matches({ stations, side }: { stations: MarketStation[]; side: 'buy' | 
       {(all ? stations : stations.slice(0, MATCH_LIMIT)).map((s) => <Match key={s.system + s.name} s={s} side={side} />)}
       {extra > 0 && (
         <button className="more" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Show fewer' : `Show ${extra} more match${extra > 1 ? 'es' : ''}`}
+          {all ? 'Show fewer ▴' : `+ ${extra} more matching market${extra > 1 ? 's' : ''} ▾`}
         </button>
       )}
     </>
   );
 }
 
-function WatchForm({ commodities, data, initial, onSave, onCancel }: { commodities: string[]; data: WatchData | null; initial?: Watch; onSave: (w: Watch) => void; onCancel: () => void }) {
+function WatchForm({ commodities, data, initial, onSave, onCancel, onDelete }: { commodities: string[]; data: WatchData | null; initial?: Watch; onSave: (w: Watch) => void; onCancel: () => void; onDelete?: () => void }) {
   const isEdit = !!initial?.id;
+  const ref = useRef<HTMLDivElement>(null);
+  // the form opens above the cards, which may be off screen
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest' });
+  }, []);
   const [commodity, setCommodity] = useState(initial?.commodity ?? (commodities.includes('Silver') ? 'Silver' : commodities[0] ?? ''));
   const [side, setSide] = useState<'buy' | 'sell'>(initial?.side ?? 'buy');
   const [threshold, setThreshold] = useState(initial?.threshold ?? 0);
@@ -54,7 +59,7 @@ function WatchForm({ commodities, data, initial, onSave, onCancel }: { commoditi
   const [minStock, setMinStock] = useState(initial?.minStock ?? STOCK_TIERS[0]);
   const best = evaluateWatch({ id: '', commodity, side, threshold, pad, minStock }, data, { maxAgeDays: 3 } as Settings).best;
   return (
-    <div className="card form">
+    <div className="card form" ref={ref}>
       <strong>{isEdit ? 'Edit watch' : 'New watch'}</strong>
       <label>Commodity
         <select value={commodity} onChange={(e) => setCommodity(e.target.value)} disabled={!commodities.length}>
@@ -80,6 +85,7 @@ function WatchForm({ commodities, data, initial, onSave, onCancel }: { commoditi
       <p className="hint">Surface stations, rare goods and mined-only minerals are excluded.</p>
       <div className="row">
         <button onClick={onCancel}>Cancel</button>
+        {onDelete && <ConfirmButton question="Delete watch?" className="del" label="Delete watch" icon={<TrashIcon />} onConfirm={onDelete} />}
         <button style={{ background: 'var(--acc)', color: '#000' }} disabled={!commodity || !threshold}
           onClick={() => onSave({ id: initial?.id || crypto.randomUUID(), commodity, side, threshold, pad, minStock })}>{isEdit ? 'Save' : 'Add watch'}</button>
       </div>
@@ -87,9 +93,9 @@ function WatchForm({ commodities, data, initial, onSave, onCancel }: { commoditi
   );
 }
 
-function WatchCard({ commodity, watches, data, settings, onEdit, onDelete }: {
+function WatchCard({ commodity, watches, data, settings, onEdit }: {
   commodity: string; watches: Watch[]; data: WatchData | null; settings: Settings;
-  onEdit: (w: Watch) => void; onDelete: (id: string) => void;
+  onEdit: (w: Watch) => void;
 }) {
   const [visibleSide, setVisibleSide] = useState<'buy' | 'sell'>('buy');
   const sides = (['buy', 'sell'] as const).map((side) => {
@@ -107,43 +113,48 @@ function WatchCard({ commodity, watches, data, settings, onEdit, onDelete }: {
         {sides.map(({ side, results }) => (
           <div key={side} className={`watch-summary ${side}`}>
             {results.map(({ watch: w, result: r }) => (
-              <div key={w.id} className={`watch-indicator ${w.id && r.matches.length ? 'hit' : ''}`}>
+              // on mobile the indicators also choose which side's markets are shown
+              <button key={w.id} className={`watch-indicator${w.id && r.matches.length ? ' hit' : ''}${visibleSide === side ? ' sel' : ''}`}
+                aria-pressed={visibleSide === side} onClick={() => setVisibleSide(side)}>
                 <span className="watch-light" aria-hidden="true" />
-                <div>
+                <span>
                   <strong>{w.id ? `${side === 'buy' ? 'Buy below' : 'Sell above'} ${cr(w.threshold)}` : `${side === 'buy' ? 'Buy' : 'Sell'} best: ${r.best ? cr(r.best.price) : 'unavailable'}`}</strong>
                   <small>{status(w, r)}{!w.id && ' · threshold not set'}</small>
-                </div>
-              </div>
+                </span>
+              </button>
             ))}
           </div>
         ))}
-      </div>
-      <div className="seg watch-toggle" aria-label={`${commodity} prices`}>
-        {sides.map(({ side }) => <button key={side} className={visibleSide === side ? `on ${side}` : side}
-          aria-pressed={visibleSide === side} onClick={() => setVisibleSide(side)}>{side === 'buy' ? 'Buy' : 'Sell'}</button>)}
       </div>
       <div className="watch-markets">
         {sides.map(({ side, results, fallback }) => (
           <section key={side} className={`watch-side ${visibleSide === side ? 'visible' : ''}`} aria-label={`${commodity} ${side} markets`}>
             <h2 className={side}>{side === 'buy' ? 'Buy markets' : 'Sell markets'}</h2>
-            {results.map(({ watch: w, result: r }) => (
-              <div key={w.id}>
-                {w.id && <small>{watchRule(w)}</small>}
-                <small>{w.pad} pads · {w.minStock === 0 ? 'any' : `min ${num(w.minStock)} t`} {side === 'buy' ? 'supply' : 'demand'} · surface excluded</small>
-                {w.id && r.matches.length ? <Matches stations={r.matches} side={side} />
-                  : r.best ? <><p className="hint">Best market{w.id ? ' · threshold not met' : ''}</p><Match s={r.best} side={side} /></>
-                    : <p className="muted">{r.known ? 'No fresh markets available.' : 'No market data available.'}</p>}
-                <div className="row">
-                  <span />
-                  <span className="actions">
-                    {w.id ? <>
-                      <button className="icon" aria-label={`Edit ${commodity} ${side} watch`} title="Edit" onClick={() => onEdit(w)}>✎</button>
-                      <ConfirmButton question={`Delete ${side} watch?`} className="del" label={`Delete ${commodity} ${side} watch`} icon={<TrashIcon />} onConfirm={() => onDelete(w.id)} />
-                    </> : <button onClick={() => onEdit(fallback)}>Set {side} threshold</button>}
-                  </span>
+            {results.map(({ watch: w, result: r }) => {
+              const none = <p className="muted">{r.known ? 'No fresh markets available.' : 'No market data available.'}</p>;
+              if (!w.id) {
+                return (
+                  <div className="row" key={side}>
+                    {r.best ? <span>Best {side} <strong>{cr(r.best.price)}</strong> at <StationName station={r.best} /></span> : none}
+                    <button aria-label={`Set ${side} threshold`} onClick={() => onEdit(fallback)}>+ Alert</button>
+                  </div>
+                );
+              }
+              return (
+                <div key={w.id}>
+                  {results.length > 1 && <small>{watchRule(w)}</small>}
+                  <div className="row">
+                    <span className="actions">
+                      <span className="chip">{w.pad} pads</span>
+                      <span className="chip">{w.minStock === 0 ? 'Any' : stockLabel(w.minStock)} {side === 'buy' ? 'supply' : 'demand'}</span>
+                    </span>
+                    <button aria-label={`Edit ${commodity} ${side} watch`} onClick={() => onEdit(w)}>✎ Edit</button>
+                  </div>
+                  {r.matches.length ? <Matches stations={r.matches} side={side} />
+                    : r.best ? <><p className="hint">Best market · threshold not met</p><Match s={r.best} side={side} /></> : none}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </section>
         ))}
       </div>
@@ -165,9 +176,10 @@ export function Watchlist({ watches, data, settings, onChange }: Props) {
       </div>
       {adding && <WatchForm commodities={commodities} data={data} onCancel={() => setAdding(false)} onSave={(w) => { onChange([...watches, w]); setAdding(false); }} />}
       {editing && <WatchForm key={editing.id || `${editing.commodity}-${editing.side}`} commodities={commodities} data={data} initial={editing} onCancel={() => setEditing(null)}
-        onSave={(n) => { onChange(editing.id ? watches.map((x) => x.id === editing.id ? n : x) : [...watches, n]); setEditing(null); }} />}
+        onSave={(n) => { onChange(editing.id ? watches.map((x) => x.id === editing.id ? n : x) : [...watches, n]); setEditing(null); }}
+        onDelete={editing.id ? () => { onChange(watches.filter((w) => w.id !== editing.id)); setEditing(null); } : undefined} />}
       {[...groups].map(([commodity, rules]) => <WatchCard key={commodity} commodity={commodity} watches={rules} data={data} settings={settings}
-        onEdit={(w) => { setEditing(w); setAdding(false); }} onDelete={(id) => onChange(watches.filter((w) => w.id !== id))} />)}
+        onEdit={(w) => { setEditing(w); setAdding(false); }} />)}
       {!watches.length && <p>No watches yet. Tap + to add one.</p>}
     </>
   );
