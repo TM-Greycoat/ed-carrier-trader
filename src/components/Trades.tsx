@@ -60,6 +60,7 @@ export function Trades({ mode, trades, settings, onChange, onDelete, live }: Pro
             sell={t.sell}
             total={p.total}
             distanceLy={t.distanceLy}
+            units={t.units}
             headerExtra={state?.warnings.length ? <Warnings items={state.warnings} /> : undefined}
             legs={state && lv ? {
               buy: lv.buy ? { price: lv.buy.price, stock: lv.buy.supply, updated: lv.buy.updated, badPrice: state.bad.buyPrice, badStock: state.bad.supply }

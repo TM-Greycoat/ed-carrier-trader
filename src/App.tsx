@@ -6,16 +6,15 @@ import { Opportunities } from './components/Opportunities';
 import { Trades } from './components/Trades';
 import { SettingsView } from './components/SettingsView';
 import { About } from './components/About';
-import { WatchPreview } from './components/WatchPreview';
+import { NavPreview } from './components/NavPreview';
 import { History } from './components/History';
-import { HistoryPreview } from './components/HistoryPreview';
 import { Watchlist } from './components/Watchlist';
 import { BellIcon } from './components/Card';
 import { registerCarrier } from './lib/carrier';
 import { computeLive, type CarrierData } from './lib/live';
 import { evaluateWatch, type Watch, type WatchData } from './lib/watch';
 
-type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about' | 'watchpreview' | 'histpreview';
+type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about' | 'navpreview';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('opps');
@@ -67,8 +66,7 @@ export function App() {
     ['watch', <>Watchlist{hasWatchHits && <span className="bell" aria-label="Watchlist has matches"><BellIcon /></span>}</>],
     ['settings', 'Settings'],
     ['about', 'About'],
-    ['watchpreview', 'Watch preview'],
-    ['histpreview', 'Hist. preview'],
+    ['navpreview', 'Nav preview'],
   ];
 
   return (
@@ -90,8 +88,7 @@ export function App() {
         {tab === 'watch' && <Watchlist watches={watches} data={watchData} settings={settings} onChange={setWatches} />}
         {tab === 'history' && <History settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} watches={watches} onImport={(s, t, w) => { setSettings(s); setTrades(t); setWatches(w); }} />}
-        {tab === 'watchpreview' && <WatchPreview />}
-        {tab === 'histpreview' && <HistoryPreview />}
+        {tab === 'navpreview' && <NavPreview />}
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>
     </>

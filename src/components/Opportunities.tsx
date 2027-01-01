@@ -1,6 +1,6 @@
 import type { MarketData, Opportunity, Settings, Trade } from '../lib/types';
 import { newTrade } from '../lib/trades';
-import { ageLabel, num } from '../lib/format';
+import { ageLabel } from '../lib/format';
 import { Card, NumInput } from './Card';
 
 interface Props {
@@ -47,9 +47,9 @@ export function Opportunities({ data, error, opps, settings, activeIds, onReload
       {opps.slice(0, 100).map((o) => {
         const dup = activeIds.has(o.id);
         return (
-          <Card key={o.id} className={dup ? 'dup' : undefined} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit} distanceLy={o.distanceLy}>
-            <div className="row muted">
-              <span>{num(o.units)} t</span>
+          <Card key={o.id} className={dup ? 'dup' : undefined} commodity={o.commodity} buy={o.buy} sell={o.sell} total={o.totalProfit} distanceLy={o.distanceLy} units={o.units}>
+            <div className="row">
+              <span />
               <button disabled={dup} onClick={() => onSelect(newTrade(o))}>{dup ? 'Already active' : 'Select'}</button>
             </div>
           </Card>
