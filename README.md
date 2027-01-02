@@ -14,7 +14,7 @@ It finds buy → sell routes between stations near the bubble, suggests carrier 
 - **Profit breakdown** – loader, unloader and carrier profit for every active and historical trade.
 - **Discord messages** – one-tap copy of a load/unload announcement for the Pilots Trade Network.
 - **History** – completed trades in a sortable table (newest first). Columns drop out as the screen narrows (phones show date, commodity, quantity and carrier profit); details, restore and delete sit behind the ⋯ button on each row.
-- **Settings** – tabs at the top or bottom, five colour themes, a default carrier margin that sets the starting loader/unloader prices (the rest of the spread is split evenly, in 1k steps), and carrier service toggles that work out your available cargo capacity.
+- **Settings** – tabs at the top or bottom, five colour themes, a default carrier margin (10k) that sets the starting loader/unloader prices (the rest of the spread is split evenly, in 1k steps), and carrier service toggles that work out your available cargo capacity.
 - **Copy system names** – tap any system name to copy it.
 - **Local-only storage** – settings and trades live in your browser; export/import them as JSON from Settings.
 
