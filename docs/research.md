@@ -324,6 +324,8 @@ That is 12 queries per commodity; at roughly 70 commodities, ~840 queries per re
 
 ## 11. Spike: carrier traffic around a station, and supply depletion estimates
 
+**Status: both recommendations are now implemented** (`pipeline/build-data.mjs` writes `traffic.json` and `supply.json`; `src/lib/insights.ts` and `src/components/Insights.tsx` show the hints). Measured on a full pipeline run on Actions: traffic covered 895 systems (276 with carriers) in about 2.5 minutes, so it is rebuilt at most hourly; `supply.json` held 1,433 series in about 100 KB (27 KB gzipped) after the first run and will grow as samples accumulate (capped at 48 samples and 3,000 series). The body warning starts at 12 carriers and the body limit is 16.
+
 Round 1 was written without network access. Round 2 ran on GitHub Actions (a throwaway workflow and script, removed again; see this branch's history, run 53221348248 on 2027-01-02); the findings below marked **confirmed** come from that run. Nothing in the app was changed for the spike itself.
 
 ### 11.1 Warn when the station's orbital body is busy with carriers

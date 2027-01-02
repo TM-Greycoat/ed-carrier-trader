@@ -15,6 +15,8 @@ It finds buy → sell routes between stations near the bubble, suggests carrier 
 - **Discord messages** – one-tap copy of a load/unload announcement for the Pilots Trade Network.
 - **History** – completed trades in a sortable table (newest first). Columns drop out as the screen narrows (phones show date, commodity, quantity and carrier profit); details, restore and delete sit behind the ⋯ button on each row.
 - **Settings** – tabs at the top or bottom, five colour themes, a default carrier margin (10k) that sets the starting loader/unloader prices (the rest of the spread is split evenly, in 1k steps), and carrier service toggles that work out your available cargo capacity.
+- **Carrier crowding**: a station shows a warning when 12 or more recently active carriers sit at about the same distance from the star (an orbital body holds 16). Spansh gives no carrier body, so this is an approximation.
+- **Depletion estimates**: buy stations show when their supply should run out (and sell stations when demand fills) from the recent market updates the pipeline records, on trade cards, active trades and the watchlist.
 - **Copy system names** – tap any system name to copy it.
 - **Local-only storage** – settings and trades live in your browser; export/import them as JSON from Settings.
 
