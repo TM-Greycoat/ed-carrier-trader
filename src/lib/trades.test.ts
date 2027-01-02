@@ -174,7 +174,7 @@ describe('carrier margin and services', () => {
   });
   it('repairs invalid appearance settings', () => {
     const n = normalizeSettings({ theme: 'nope', tabsPosition: 'left', carrierServices: 'x', carrierMargin: -5 });
-    expect([n.theme, n.tabsPosition, n.carrierServices, n.carrierMargin]).toEqual(['ember', 'top', [], 20000]);
+    expect([n.theme, n.tabsPosition, n.carrierServices, n.carrierMargin]).toEqual(['ember', 'top', [], 10000]);
   });
 });
 

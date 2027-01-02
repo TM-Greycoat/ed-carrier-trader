@@ -76,7 +76,7 @@ export const DEFAULT_SETTINGS: Settings = {
   padSize: 'L',
   maxAgeDays: 3,
   tabsPosition: 'top',
-  carrierMargin: 20000,
+  carrierMargin: 10000,
   theme: 'ember',
   carrierServices: [],
 };
