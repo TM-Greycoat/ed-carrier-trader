@@ -239,3 +239,8 @@ main:has(.grid-view) { max-width:1500px; }
 .sellrow .tick { position:absolute; top:-8px; right:8px; font-size:10px; font-weight:700; padding:0 8px; border-radius:99px; background:var(--btn); color:var(--good); }
 .sellrow.act-outline { outline:2px solid var(--warn); outline-offset:-2px; }
 .sellrow.act-dim { opacity:.6; }
+
+.crowd { color:var(--warn); font-weight:600; }
+.crowd.full { color:var(--bad); }
+.deplete { color:var(--mut); }
+.deplete.soon { color:var(--warn); font-weight:600; }

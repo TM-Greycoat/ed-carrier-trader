@@ -4,13 +4,14 @@ import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { copyText } from '../lib/clipboard';
 import { StationName, SystemName } from './Station';
 import { Banner } from './CommodityIcon';
+import { CrowdBadge, DepletionHint } from './Insights';
 
 const pads = (s: MarketStation) => (s.largePads > 0 ? 'L' : 'M');
 
 // Latest figures for a station, when newer than the snapshot stored on the trade.
 export interface LegView { price: number; stock: number; updated: string; badPrice: boolean; badStock: boolean; unknown?: boolean }
 
-export function Leg({ kind, s, view }: { kind: 'buy' | 'sell'; s: MarketStation; view?: LegView }) {
+export function Leg({ kind, s, view, commodity }: { kind: 'buy' | 'sell'; s: MarketStation; view?: LegView; commodity?: string }) {
   const price = view?.price ?? s.price;
   const stock = view?.stock ?? (kind === 'buy' ? s.supply : s.demand);
   const updated = view?.updated ?? s.updated;
@@ -21,10 +22,12 @@ export function Leg({ kind, s, view }: { kind: 'buy' | 'sell'; s: MarketStation;
         <div><StationName station={s} /></div>
         <small><SystemName name={s.system} /></small>
         <small>{s.type} · {pads(s)} pads{s.distanceToArrival != null && ` · ${num(s.distanceToArrival)} ls`}</small>
+        <CrowdBadge s={s} />
       </div>
       <div className="r">
         <span className={view?.badPrice ? 'red' : undefined}>{view?.unknown ? `~${cr(price)}?` : cr(price)}</span>
         <small className={view?.badStock ? 'red' : undefined}>{view?.unknown ? `~${num(stock)}?` : num(stock)} {kind === 'buy' ? 'supply' : 'demand'}</small>
+        {commodity && <DepletionHint s={s} commodity={commodity} kind={kind} stock={stock} />}
         <span className={`age ${ageClass(updated)}`}>● {view?.unknown ? 'last seen ' : ''}{ageLabel(updated)} ago</span>
       </div>
     </div>
@@ -54,8 +57,8 @@ export function Card({ commodity, buy, sell, total, distanceLy, units, className
         <span className="pill">{cr(sell.price - buy.price)}/t</span>
         {headerAction}
       </Banner>
-      <Leg kind="buy" s={buy} view={legs?.buy} />
-      <Leg kind="sell" s={sell} view={legs?.sell} />
+      <Leg kind="buy" s={buy} view={legs?.buy} commodity={commodity} />
+      <Leg kind="sell" s={sell} view={legs?.sell} commodity={commodity} />
       <div className="total"><span className="pill tons">{num(units)} t</span><span>Total profit {cr(total)}</span></div>
       {children}
     </div>

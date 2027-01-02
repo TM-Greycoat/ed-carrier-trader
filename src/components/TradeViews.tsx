@@ -4,6 +4,7 @@ import type { OpportunityGroup } from '../lib/trades';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { Banner } from './CommodityIcon';
 import { Card, Leg } from './Card';
+import { CrowdBadge, DepletionHint } from './Insights';
 import { StationName, SystemName } from './Station';
 
 // Experimental trades-view layouts (see the view switcher in Opportunities).
@@ -53,11 +54,13 @@ function SellRow({ o, picked, active, style, onPick }: { o: Opportunity; picked:
       <div className="who">
         <div><StationName station={o.sell} /></div>
         <small><SystemName name={o.sell.system} /> · {o.distanceLy.toFixed(1)} ly · {o.sell.largePads > 0 ? 'L' : 'M'} pads</small>
+        <CrowdBadge s={o.sell} />
       </div>
       <div className="r">
         <span className="profit">{cr(o.totalProfit)}</span>
         <small>{cr(o.sell.price)} · {cr(o.profitPerTonne)}/t</small>
         <small>{num(o.sell.demand)} t demand</small>
+        <DepletionHint s={o.sell} commodity={o.commodity} kind="sell" stock={o.sell.demand} />
         <span className={`age ${ageClass(o.sell.updated)}`}>● {ageLabel(o.sell.updated)} ago</span>
       </div>
       {active && style === 'badge' && <ActivePill />}
@@ -95,7 +98,7 @@ export function GroupCard({ group, picked, variant, activeIds, style, onPick, on
         <span className="pill">{cr(sel.profitPerTonne)}/t</span>
         <AddButton active={selActive} commodity={group.commodity} onAdd={() => onSelect(sel)} />
       </Banner>
-      <Leg kind="buy" s={group.buy} />
+      <Leg kind="buy" s={group.buy} commodity={group.commodity} />
       {variant === 'select' ? (
         <>
           <label className="pair-select">Sell to
@@ -105,7 +108,7 @@ export function GroupCard({ group, picked, variant, activeIds, style, onPick, on
               ))}
             </select>
           </label>
-          <Leg kind="sell" s={sel.sell} />
+          <Leg kind="sell" s={sel.sell} commodity={sel.commodity} />
         </>
       ) : (
         <div role="radiogroup" aria-label={`Sell station for ${group.commodity}`}>

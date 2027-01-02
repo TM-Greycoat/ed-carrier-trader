@@ -12,6 +12,8 @@ import { Watchlist } from './components/Watchlist';
 import { BellIcon } from './components/Card';
 import { registerCarrier } from './lib/carrier';
 import { computeLive, type CarrierData } from './lib/live';
+import { InsightsContext } from './components/Insights';
+import type { SupplyData, TrafficData } from './lib/insights';
 import { evaluateWatch, type Watch, type WatchData } from './lib/watch';
 
 type Tab = 'opps' | 'active' | 'watch' | 'history' | 'settings' | 'about';
@@ -31,6 +33,8 @@ export function App() {
   const [watches, setWatches] = useLocal<Watch[]>('watches', []);
   const [watchData, setWatchData] = useState<WatchData | null>(null);
   const [carriers, setCarriers] = useState<CarrierData | null>(null);
+  const [traffic, setTraffic] = useState<TrafficData | null>(null);
+  const [supply, setSupply] = useState<SupplyData | null>(null);
 
   const load = () => {
     setError('');
@@ -49,6 +53,14 @@ export function App() {
       .then((r) => (r.ok ? r.json() : null))
       .then(setCarriers)
       .catch(() => setCarriers(null));
+    fetch(`${import.meta.env.BASE_URL}data/traffic.json?t=${Date.now()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setTraffic)
+      .catch(() => setTraffic(null));
+    fetch(`${import.meta.env.BASE_URL}data/supply.json?t=${Date.now()}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setSupply)
+      .catch(() => setSupply(null));
   }, []);
 
   useEffect(() => { void registerCarrier(settings.carrierId); }, [settings.carrierId]);
@@ -77,7 +89,7 @@ export function App() {
   const nav = <Nav items={tabs} tab={tab} onTab={(k) => setTab(k as Tab)} position={settings.tabsPosition} />;
 
   return (
-    <>
+    <InsightsContext.Provider value={{ traffic, supply }}>
       <header>
         <h1>{settings.carrierName || 'Carrier Trader'}{settings.carrierId && <small> {settings.carrierId}</small>}</h1>
         {settings.tabsPosition === 'top' && nav}
@@ -94,6 +106,6 @@ export function App() {
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>
       {settings.tabsPosition === 'bottom' && nav}
-    </>
+    </InsightsContext.Provider>
   );
 }

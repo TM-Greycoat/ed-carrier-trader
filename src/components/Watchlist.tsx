@@ -3,6 +3,7 @@ import type { MarketData, MarketStation, Settings } from '../lib/types';
 import { evaluateWatch, STOCK_TIERS, stockLabel, watchCommodities, watchRule, type Watch, type WatchData, type WatchResult } from '../lib/watch';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { ConfirmButton, NumInput, TrashIcon } from './Card';
+import { CrowdBadge, DepletionHint } from './Insights';
 import { StationName, SystemName } from './Station';
 import { Banner } from './CommodityIcon';
 
@@ -14,16 +15,18 @@ interface Props {
   onChange: (w: Watch[]) => void;
 }
 
-function Match({ s, side }: { s: MarketStation; side: 'buy' | 'sell' }) {
+function Match({ s, side, commodity }: { s: MarketStation; side: 'buy' | 'sell'; commodity: string }) {
   return (
     <div className={`leg ${side}`} style={{ gridTemplateColumns: '1fr auto' }}>
       <div>
         <StationName station={s} />
         <small><SystemName name={s.system} /> · {s.largePads > 0 ? 'L' : 'M'} pads{s.distanceToArrival != null && ` · ${num(s.distanceToArrival)} ls`}</small>
+        <CrowdBadge s={s} />
       </div>
       <div className="r">
         <span className="profit">{cr(s.price)}</span>
         <small>{num(side === 'buy' ? s.supply : s.demand)} {side === 'buy' ? 'supply' : 'demand'}</small>
+        <DepletionHint s={s} commodity={commodity} kind={side} stock={side === 'buy' ? s.supply : s.demand} />
         <span className={`age ${ageClass(s.updated)}`}>● {ageLabel(s.updated)} ago</span>
       </div>
     </div>
@@ -32,12 +35,12 @@ function Match({ s, side }: { s: MarketStation; side: 'buy' | 'sell' }) {
 
 const MATCH_LIMIT = 3;
 
-function Matches({ stations, side }: { stations: MarketStation[]; side: 'buy' | 'sell' }) {
+function Matches({ stations, side, commodity }: { stations: MarketStation[]; side: 'buy' | 'sell'; commodity: string }) {
   const [all, setAll] = useState(false);
   const extra = stations.length - MATCH_LIMIT;
   return (
     <>
-      {(all ? stations : stations.slice(0, MATCH_LIMIT)).map((s) => <Match key={s.system + s.name} s={s} side={side} />)}
+      {(all ? stations : stations.slice(0, MATCH_LIMIT)).map((s) => <Match key={s.system + s.name} s={s} side={side} commodity={commodity} />)}
       {extra > 0 && (
         <button className="more" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? 'Show fewer ▴' : `+ ${extra} more matching market${extra > 1 ? 's' : ''} ▾`}
@@ -176,8 +179,8 @@ function WatchCard({ commodity, watches, data, market, settings, onEdit }: {
                     </span>
                     <button aria-label={`Edit ${commodity} ${side} watch`} onClick={() => onEdit(w)}>✎ Edit</button>
                   </div>
-                  {r.matches.length ? <Matches stations={r.matches} side={side} />
-                    : r.best ? <><p className="hint">Best market · threshold not met</p><Match s={r.best} side={side} /></> : none}
+                  {r.matches.length ? <Matches stations={r.matches} side={side} commodity={w.commodity} />
+                    : r.best ? <><p className="hint">Best market · threshold not met</p><Match s={r.best} side={side} commodity={w.commodity} /></> : none}
                 </div>
               );
             })}
