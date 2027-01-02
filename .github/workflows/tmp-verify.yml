@@ -1,5 +1,8 @@
 name: Tmp verify pipeline
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/tmp-verify.yml']
 jobs:
   v:
     runs-on: ubuntu-latest
