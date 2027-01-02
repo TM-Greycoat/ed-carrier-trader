@@ -27,7 +27,7 @@ export function Leg({ kind, s, view, commodity }: { kind: 'buy' | 'sell'; s: Mar
       <div className="r">
         <span className={view?.badPrice ? 'red' : undefined}>{view?.unknown ? `~${cr(price)}?` : cr(price)}</span>
         <small className={view?.badStock ? 'red' : undefined}>{view?.unknown ? `~${num(stock)}?` : num(stock)} {kind === 'buy' ? 'supply' : 'demand'}</small>
-        {commodity && <DepletionHint s={s} commodity={commodity} kind={kind} stock={stock} />}
+        {commodity && kind === 'buy' && <DepletionHint s={s} commodity={commodity} stock={stock} />}
         <span className={`age ${ageClass(updated)}`}>● {view?.unknown ? 'last seen ' : ''}{ageLabel(updated)} ago</span>
       </div>
     </div>

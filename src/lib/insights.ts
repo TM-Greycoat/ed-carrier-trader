@@ -3,6 +3,7 @@
 // An orbital body holds at most 16 fleet carriers; warn before it is full.
 export const BODY_CARRIER_MAX = 16;
 export const BODY_CARRIER_WARN = 12;
+export const BODY_CARRIER_FULL_WARN = 15; // "may be full"
 // Spansh gives no body for carriers, so "same body" is approximated by a similar distance from the arrival star.
 export const BODY_TOLERANCE_LS = 5;
 
@@ -23,7 +24,7 @@ export interface SupplyData {
   series: Record<string, Sample[]>; // supplyKey -> samples, oldest first
 }
 
-export const supplyKey = (system: string, station: string, commodity: string, side: 'buy' | 'sell') => `${system}|${station}|${commodity}|${side}`;
+export const supplyKey = (system: string, station: string, commodity: string) => `${system}|${station}|${commodity}`;
 
 export const MIN_SAMPLES = 3;
 export const MIN_SPAN_H = 2;

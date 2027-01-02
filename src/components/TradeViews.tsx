@@ -4,7 +4,7 @@ import type { OpportunityGroup } from '../lib/trades';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
 import { Banner } from './CommodityIcon';
 import { Card, Leg } from './Card';
-import { CrowdBadge, DepletionHint } from './Insights';
+import { CrowdBadge } from './Insights';
 import { StationName, SystemName } from './Station';
 
 // Experimental trades-view layouts (see the view switcher in Opportunities).
@@ -60,7 +60,6 @@ function SellRow({ o, picked, active, style, onPick }: { o: Opportunity; picked:
         <span className="profit">{cr(o.totalProfit)}</span>
         <small>{cr(o.sell.price)} · {cr(o.profitPerTonne)}/t</small>
         <small>{num(o.sell.demand)} t demand</small>
-        <DepletionHint s={o.sell} commodity={o.commodity} kind="sell" stock={o.sell.demand} />
         <span className={`age ${ageClass(o.sell.updated)}`}>● {ageLabel(o.sell.updated)} ago</span>
       </div>
       {active && style === 'badge' && <ActivePill />}

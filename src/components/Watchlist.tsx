@@ -26,7 +26,7 @@ function Match({ s, side, commodity }: { s: MarketStation; side: 'buy' | 'sell';
       <div className="r">
         <span className="profit">{cr(s.price)}</span>
         <small>{num(side === 'buy' ? s.supply : s.demand)} {side === 'buy' ? 'supply' : 'demand'}</small>
-        <DepletionHint s={s} commodity={commodity} kind={side} stock={side === 'buy' ? s.supply : s.demand} />
+        {side === 'buy' && <DepletionHint s={s} commodity={commodity} stock={s.supply} />}
         <span className={`age ${ageClass(s.updated)}`}>● {ageLabel(s.updated)} ago</span>
       </div>
     </div>

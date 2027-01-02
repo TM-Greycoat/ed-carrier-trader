@@ -308,7 +308,7 @@ async function buildTraffic(market, watch) {
 
 // ---------- supply: rolling samples for depletion estimates ----------
 // One [minutes, tonnes] sample per distinct market update (not per run), so the flat stretches between player uploads
-// don't look like zero depletion. Buy stations record supply, sell stations record demand.
+// don't look like zero depletion. Only buy stations are tracked (supply).
 
 const SUPPLY_WINDOW_H = 72;
 const SUPPLY_MAX_SAMPLES = 48;
@@ -323,16 +323,14 @@ function updateSupply(prev, market, watch) {
     if (kept.length) series[k] = kept;
   }
   for (const [commodity, entry] of [...Object.entries(market?.commodities ?? {}), ...Object.entries(watch?.commodities ?? {})]) {
-    for (const side of ['buy', 'sell']) {
-      for (const st of Array.isArray(entry[side]) ? entry[side] : entry[side]?.stations ?? []) {
-        const minutes = Math.floor(Date.parse(st.updated) / 6e4);
-        if (!Number.isFinite(minutes) || minutes < cutoff) continue;
-        const list = (series[`${st.system}|${st.name}|${commodity}|${side}`] ??= []);
-        const last = list[list.length - 1];
-        if (last && minutes <= last[0]) continue;
-        list.push([minutes, side === 'buy' ? st.supply : st.demand]);
-        if (list.length > SUPPLY_MAX_SAMPLES) list.shift();
-      }
+    for (const st of Array.isArray(entry.buy) ? entry.buy : entry.buy?.stations ?? []) {
+      const minutes = Math.floor(Date.parse(st.updated) / 6e4);
+      if (!Number.isFinite(minutes) || minutes < cutoff) continue;
+      const list = (series[`${st.system}|${st.name}|${commodity}`] ??= []);
+      const last = list[list.length - 1];
+      if (last && minutes <= last[0]) continue;
+      list.push([minutes, st.supply]);
+      if (list.length > SUPPLY_MAX_SAMPLES) list.shift();
     }
   }
   const keys = Object.keys(series);
