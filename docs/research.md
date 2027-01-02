@@ -321,3 +321,50 @@ That is 12 queries per commodity; at roughly 70 commodities, ~840 queries per re
 - The app POSTs the user's carrier ID to the scheduler Worker (`/carriers`); the Worker upserts `(id, last_seen)` into D1 and only writes again after 23 h, so a user costs about one row write per day (free tier: 100k/day). IDs unseen for 14 days are deleted by the cron. No IP, headers or device data are read or stored.
 - The cron passes the active IDs as a `carriers` input of the `deploy.yml` dispatch (no read endpoint, no extra secret). The pipeline queries Spansh by name in batches of 50 (about one query per 50 users per run) with `type = Drake-Class Carrier`.
 - Risks: anyone can register arbitrary valid-format IDs (they cost Spansh batch capacity and D1 writes, but not per-IP data). Mitigations: strict format validation, 23 h write throttle, 2,000-ID dispatch limit. A rate limit or Turnstile check can be added if abused.
+
+## 11. Spike: carrier traffic around a station, and supply depletion estimates
+
+Desk research only. The environment this was written in had no outbound network access, so **no endpoint below was called**; everything marked "to verify" must be confirmed with a real request before anyone builds on it (this file's section 8 shows how the Spansh checks were done last time). Nothing in the app was changed for this spike.
+
+### 11.1 Warn when the station's orbital body is busy with carriers
+
+**Goal:** when a trade's buy or sell station orbits a body that already has many fleet carriers parked around it, show a warning (busy instances make docking/loading slow and can stop the carrier being reachable).
+
+| Need | Candidate source | Status |
+|---|---|---|
+| Which body a station orbits | EDSM `GET /api-system-v1/stations?systemName=…` returns a `body` object for orbital stations. Spansh station records may also carry the body (to verify: check a result of `stations/search`). The journal `Docked` event itself has no body. | to verify |
+| Carriers present in a system | Spansh `stations/search` with `type: ["Drake-Class Carrier"]` (and squadron carriers) narrowed to one `system_name`; our pipeline already queries carriers by ID this way (`carriers.json`). | system level looks feasible; to verify the filter key |
+| Carrier body | The journal `CarrierJump` event includes `Body`/`BodyID`/`BodyType`, and EDDN relays it. Spansh carrier records are not known to include a body. | EDDN only |
+| Traffic | EDSM `GET /api-system-v1/traffic?systemName=…` gives total/week/day ship counts for a **system** (from EDSM users only, not carriers specifically, not per body). | too coarse alone |
+
+**Findings**
+
+* Per-body carrier counts need the carrier's body. Only EDDN carries that (`CarrierJump`). EDDN is a ZeroMQ feed (community WebSocket relays exist), so using it means a long-running listener. Our hosting (GitHub Actions on a schedule plus a tiny Cloudflare Worker) cannot hold one open. A small always-on process would be a new moving part, and it only sees carriers that jump while it is listening, so it would need a warm-up period and would miss parked carriers.
+* A cheaper first step fits the current pipeline: **count carriers per system** with one Spansh query per watched system (only systems of active trades and shortlisted routes), then write `traffic.json` (`{system: {carriers, updated}}`). The UI warns "N carriers in this system" over a configurable threshold. It cannot say *which body*, so for a multi-body system it overstates the crowding. Note the same caveat as section 9: there is no in-system geometry.
+* If Spansh or EDSM turns out to expose the carrier's body, group by `(system, body)` and match against the station's body for the real "orbital body is busy" warning. This is the one thing worth checking first.
+* Threshold: there is no official number. Instance/peer limits (about 32 players in an instance) suggest warning from roughly 10+ carriers on a body and flagging "very busy" from 20+, but this must be tunable in Settings and checked against real play.
+* Cost: about one small query per system per 15-minute run (up to ~30 systems), similar to the carrier-ID lookups we already do. A user's own carrier is excluded from the count.
+
+**Recommendation:** verify the three "to verify" items with a few curl requests (body field in EDSM/Spansh, carrier filter on Spansh). If the carrier body is available, build the body-level warning in the pipeline; otherwise ship the system-level count as an advisory hint, worded as "busy system", not "busy body".
+
+### 11.2 Rolling window of supply for depletion-time estimates
+
+**Goal:** for a buy station, estimate when the supply of a commodity runs out, from how fast it has been falling.
+
+**Data available:** every pipeline run sees the latest supply and `market_updated_at` for each station in `market.json`/`watch.json`. Nothing keeps history today, except `stats.json` (spreads only), which shows the pattern to copy: fetch the previously published file from Pages, append, prune, publish.
+
+**Proposed design**
+
+1. `supply.json`: per `system/station|commodity` a list of `[updatedHours, supply]` samples, **one per distinct `market_updated_at`** (not one per run, otherwise the flat lines between player uploads would look like zero depletion). Keep the last 72 h or 48 samples, whichever is fewer.
+2. Track only what matters: stations in active trades (from the carrier registry/watch data) and the top routes. Rough size: 60 series × 48 samples × ~12 bytes ≈ 35 KB raw, small enough to publish with the other data files.
+3. Estimate in the client, so tuning needs no pipeline change: least-squares slope over the samples; if the slope is negative, `hoursLeft = supply / -slope`. Require at least 3 samples over at least 2 h, and show a confidence hint (R², sample count). Otherwise show nothing.
+4. Show it where the decision is made: on active-trade buy legs ("about 9 h of supply left at the current rate") and next to the supply warning in `status.ts`.
+
+**Pitfalls**
+
+* EDDN updates only arrive when a player docks and opens the market, so samples are irregular and can be hours apart.
+* Supply also recovers. A falling trend followed by a rebound should reset the window (drop samples before the latest increase).
+* Our own carrier loading is the main cause of a drop on a trade's buy station, so the estimate is most useful for *other* haulers' pressure; an estimate that includes our own loading would be circular. Exclude our trade's loaded tonnage where the carrier progress data is available.
+* Stations missing from a run (outside the lists) leave gaps, not zeros.
+
+**Recommendation:** worth building as a follow-up after the traffic check. It needs only a pipeline change (`supply.json`) plus a pure estimator function with unit tests; no new infrastructure.

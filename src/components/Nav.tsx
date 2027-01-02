@@ -12,9 +12,9 @@ export const NAV_ICONS = {
 
 export interface NavItem { key: string; label: string; icon: ReactNode; badge?: ReactNode }
 
-export function Nav({ items, tab, onTab }: { items: NavItem[]; tab: string; onTab: (k: string) => void }) {
+export function Nav({ items, tab, onTab, position }: { items: NavItem[]; tab: string; onTab: (k: string) => void; position: 'top' | 'bottom' }) {
   return (
-    <nav className="nav" aria-label="Sections">
+    <nav className={`nav ${position}`} aria-label="Sections">
       {items.map((i) => (
         <button key={i.key} className={tab === i.key ? 'on' : ''} aria-current={tab === i.key ? 'page' : undefined} onClick={() => onTab(i.key)}>
           <span className="nav-icon">{i.icon}{i.badge}</span>

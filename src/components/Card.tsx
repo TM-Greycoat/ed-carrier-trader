@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import type { MarketStation } from '../lib/types';
 import { ageClass, ageLabel, cr, num } from '../lib/format';
-import { StationName } from './Station';
+import { copyText } from '../lib/clipboard';
+import { StationName, SystemName } from './Station';
 import { Banner } from './CommodityIcon';
 
 const pads = (s: MarketStation) => (s.largePads > 0 ? 'L' : 'M');
@@ -9,7 +10,7 @@ const pads = (s: MarketStation) => (s.largePads > 0 ? 'L' : 'M');
 // Latest figures for a station, when newer than the snapshot stored on the trade.
 export interface LegView { price: number; stock: number; updated: string; badPrice: boolean; badStock: boolean; unknown?: boolean }
 
-function Leg({ kind, s, view }: { kind: 'buy' | 'sell'; s: MarketStation; view?: LegView }) {
+export function Leg({ kind, s, view }: { kind: 'buy' | 'sell'; s: MarketStation; view?: LegView }) {
   const price = view?.price ?? s.price;
   const stock = view?.stock ?? (kind === 'buy' ? s.supply : s.demand);
   const updated = view?.updated ?? s.updated;
@@ -18,7 +19,7 @@ function Leg({ kind, s, view }: { kind: 'buy' | 'sell'; s: MarketStation; view?:
       <b>{kind === 'buy' ? 'BUY' : 'SELL'}</b>
       <div>
         <div><StationName station={s} /></div>
-        <small>{s.system}</small>
+        <small><SystemName name={s.system} /></small>
         <small>{s.type} · {pads(s)} pads{s.distanceToArrival != null && ` · ${num(s.distanceToArrival)} ls`}</small>
       </div>
       <div className="r">
@@ -92,11 +93,7 @@ export function ConfirmButton({ question, className, label, icon, onConfirm }: {
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      prompt('Copy this message:', text);
-    }
+    await copyText(text);
     setDone(true);
     setTimeout(() => setDone(false), 1500);
   };

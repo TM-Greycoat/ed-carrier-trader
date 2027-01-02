@@ -1,7 +1,7 @@
 import type { Trade } from './types';
 import { tradeProfit } from './trades';
 
-export type SortKey = 'date' | 'commodity' | 'units' | 'buy' | 'sell' | 'profit';
+export type SortKey = 'date' | 'commodity' | 'units' | 'buy' | 'sell' | 'profit' | 'carrier';
 export interface Sort { key: SortKey; dir: 'asc' | 'desc' }
 
 const VALUE: Record<SortKey, (t: Trade) => number | string> = {
@@ -11,6 +11,7 @@ const VALUE: Record<SortKey, (t: Trade) => number | string> = {
   buy: (t) => t.buy.price,
   sell: (t) => t.sell.price,
   profit: (t) => tradeProfit(t).total,
+  carrier: (t) => tradeProfit(t).carrier,
 };
 
 // Ties are shown newest first.

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLocal } from './lib/storage';
 import { DEFAULT_SETTINGS, normalizeSettings, type MarketData, type Settings, type Trade } from './lib/types';
-import { findOpportunities, opportunityId } from './lib/trades';
+import { findOpportunities, newTrade, opportunityId } from './lib/trades';
 import { Opportunities } from './components/Opportunities';
 import { Trades } from './components/Trades';
 import { SettingsView } from './components/SettingsView';
@@ -53,12 +53,18 @@ export function App() {
 
   useEffect(() => { void registerCarrier(settings.carrierId); }, [settings.carrierId]);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+    const colour = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    if (colour) document.querySelector('meta[name=theme-color]')?.setAttribute('content', colour);
+  }, [settings.theme]);
+
   const opps = useMemo(() => (data ? findOpportunities(data, settings) : []), [data, settings]);
   const active = trades.filter((t) => t.status === 'active');
   const activeIds = new Set(active.map(opportunityId));
   const live = useMemo(() => computeLive(active, data, watchData, carriers, settings.carrierId), [active, data, watchData, carriers, settings.carrierId]);
   const done = trades.filter((t) => t.status === 'complete');
-  const hasWatchHits = watches.some((w) => evaluateWatch(w, watchData, settings).matches.length > 0);
+  const hasWatchHits = watches.some((w) => evaluateWatch(w, watchData, settings, Date.now(), data).matches.length > 0);
   const tabs: NavItem[] = [
     { key: 'opps', label: 'Trades', icon: NAV_ICONS.opps },
     { key: 'active', label: 'Active', icon: NAV_ICONS.active, badge: active.length > 0 && <span className="nav-count">{active.length}</span> },
@@ -68,23 +74,26 @@ export function App() {
     { key: 'about', label: 'About', icon: NAV_ICONS.about },
   ];
 
+  const nav = <Nav items={tabs} tab={tab} onTab={(k) => setTab(k as Tab)} position={settings.tabsPosition} />;
+
   return (
     <>
       <header>
         <h1>{settings.carrierName || 'Carrier Trader'}{settings.carrierId && <small> {settings.carrierId}</small>}</h1>
+        {settings.tabsPosition === 'top' && nav}
       </header>
-      <main>
+      <main className={settings.tabsPosition === 'bottom' ? 'pad-bottom' : undefined}>
         {tab === 'opps' && (
           <Opportunities onSettings={setSettings} data={data} error={error} opps={opps} settings={settings} activeIds={activeIds} onReload={load}
-            onSelect={(t) => { setTrades((p) => [t, ...p]); setTab('active'); }} />
+            onSelect={(o) => { setTrades((p) => [newTrade(o, new Date(), settings.carrierMargin), ...p]); setTab('active'); }} />
         )}
         {tab === 'active' && <Trades mode="active" live={live} settings={settings} trades={active} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
-        {tab === 'watch' && <Watchlist watches={watches} data={watchData} settings={settings} onChange={setWatches} />}
+        {tab === 'watch' && <Watchlist watches={watches} data={watchData} market={data} settings={settings} onChange={setWatches} />}
         {tab === 'history' && <History settings={settings} trades={done} onChange={(t) => setTrades((p) => p.map((x) => (x.id === t.id ? t : x)))} onDelete={(id) => setTrades((p) => p.filter((x) => x.id !== id))} />}
         {tab === 'settings' && <SettingsView settings={settings} onChange={setSettings} trades={trades} watches={watches} onImport={(s, t, w) => { setSettings(s); setTrades(t); setWatches(w); }} />}
         {tab === 'about' && <About generatedAt={data?.generatedAt} />}
       </main>
-      <Nav items={tabs} tab={tab} onTab={(k) => setTab(k as Tab)} />
+      {settings.tabsPosition === 'bottom' && nav}
     </>
   );
 }
