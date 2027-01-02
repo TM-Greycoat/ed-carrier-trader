@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { findOpportunities, newTrade, opportunityId, tradeProfit } from './trades';
+import { findOpportunities, groupOpportunities, newTrade, opportunityId, startingProfits, tradeProfit } from './trades';
 import { computeStats } from './stats';
 import { formatCarrierId, isValidCarrierId } from './carrier';
 import { evaluateWatch, type Watch, type WatchData } from './watch';
-import { DEFAULT_SETTINGS, type MarketData, type MarketStation } from './types';
+import { availableCapacity, DEFAULT_SETTINGS, normalizeSettings, type MarketData, type MarketStation } from './types';
 
 const now = Date.parse('2026-01-02T00:00:00Z');
 const st = (o: Partial<MarketStation>): MarketStation => ({
@@ -155,5 +155,72 @@ describe('computeStats', () => {
     expect(computeStats(trades, 'all', now).count).toBe(3);
     expect(computeStats(trades, '7', now).perDay30.total).toBeCloseTo((2 * one) / 30);
     expect(computeStats(trades, 'all', now).buckets.reduce((s, b) => s + b.total, 0)).toBeCloseTo(3 * one);
+  });
+});
+
+describe('carrier margin and services', () => {
+  it('splits what the margin leaves evenly in 1k steps within the slider range', () => {
+    expect(startingProfits(81000, 20000)).toEqual({ load: 30000, unload: 30000 });
+    expect(startingProfits(55000, 20000)).toEqual({ load: 17000, unload: 17000 });
+    expect(startingProfits(30000, 20000)).toEqual({ load: 10000, unload: 10000 });
+    const t = newTrade(findOpportunities(data, DEFAULT_SETTINGS, now)[0], new Date(now), 20000);
+    expect([t.loadProfit, t.unloadProfit]).toEqual([10000, 10000]);
+    expect(tradeProfit(t).carrier).toBe(21000 * 25000);
+  });
+  it('subtracts installed services from the trading capacity and feeds the trade size', () => {
+    const settings = { ...DEFAULT_SETTINGS, carrierServices: ['refuel', 'shipyard'] };
+    expect(availableCapacity(settings)).toBe(25000 - 500 - 3000);
+    expect(findOpportunities(data, settings, now)[0].units).toBe(21500);
+  });
+  it('repairs invalid appearance settings', () => {
+    const n = normalizeSettings({ theme: 'nope', tabsPosition: 'left', carrierServices: 'x', carrierMargin: -5 });
+    expect([n.theme, n.tabsPosition, n.carrierServices, n.carrierMargin]).toEqual(['ember', 'top', [], 10000]);
+  });
+});
+
+describe('groupOpportunities', () => {
+  const multi: MarketData = {
+    generatedAt: '',
+    commodities: {
+      Gold: {
+        buy: [st({ name: 'B', price: 9000 }), st({ name: 'B2', price: 9500 })],
+        sell: [st({ name: 'T', system: 'T', x: 100, price: 50000 }), st({ name: 'U', system: 'U', x: 200, price: 60000, demand: 30000 })],
+      },
+    },
+  };
+  it('merges routes sharing a buy station and lists each sell station once', () => {
+    const opps = findOpportunities(multi, DEFAULT_SETTINGS, now);
+    expect(opps).toHaveLength(4);
+    const groups = groupOpportunities(opps);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].buy.name).toBe('B');
+    expect(groups[0].options.map((o) => o.sell.name)).toEqual(['U', 'T']);
+  });
+  it('orders sell stations by the chosen pairing rule', () => {
+    const opps = findOpportunities(multi, DEFAULT_SETTINGS, now);
+    expect(groupOpportunities(opps, 'distance')[0].options[0].sell.name).toBe('T');
+    expect(groupOpportunities(opps, 'demand')[0].options[0].sell.name).toBe('T');
+    expect(groupOpportunities(opps, 'perTonne')[0].options[0].sell.name).toBe('U');
+  });
+});
+
+describe('watch augmented by trade routes', () => {
+  const w: Watch = { id: 'w', commodity: 'Gold', side: 'buy', threshold: 9200, pad: 'L', minStock: 25000 };
+  const wd: WatchData = {
+    generatedAt: '',
+    commodities: { Gold: { updated: '', sell: { stations: [], any: {}, L: {} }, buy: { stations: [st({ name: 'Old', price: 9800, updated: '2026-01-01T06:00:00Z' })], any: {}, L: { '25000': [0] } } } },
+  };
+  it('uses newer trade-route prices and adds stations the watch data lacks', () => {
+    const r = evaluateWatch(w, wd, DEFAULT_SETTINGS, now, data);
+    expect(r.best?.name).toBe('B');
+    expect(r.matches.map((s) => s.name)).toEqual(['B']);
+    expect(r.count).toBe(2);
+    expect(r.average).toBe((9000 + 9800) / 2);
+    const newer = { generatedAt: '', commodities: { Gold: { sell: [], buy: [st({ name: 'Old', price: 8000, supply: 100, updated: '2026-01-01T18:00:00Z' })] } } };
+    expect(evaluateWatch(w, wd, DEFAULT_SETTINGS, now, newer).best).toBeNull(); // newer row no longer meets the supply filter
+  });
+  it('covers commodities the watch data does not have', () => {
+    expect(evaluateWatch({ ...w, commodity: 'Gold' }, null, DEFAULT_SETTINGS, now, data).known).toBe(true);
+    expect(evaluateWatch({ ...w, commodity: 'Tea' }, null, DEFAULT_SETTINGS, now, data).known).toBe(false);
   });
 });

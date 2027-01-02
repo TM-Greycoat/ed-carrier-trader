@@ -321,3 +321,65 @@ That is 12 queries per commodity; at roughly 70 commodities, ~840 queries per re
 - The app POSTs the user's carrier ID to the scheduler Worker (`/carriers`); the Worker upserts `(id, last_seen)` into D1 and only writes again after 23 h, so a user costs about one row write per day (free tier: 100k/day). IDs unseen for 14 days are deleted by the cron. No IP, headers or device data are read or stored.
 - The cron passes the active IDs as a `carriers` input of the `deploy.yml` dispatch (no read endpoint, no extra secret). The pipeline queries Spansh by name in batches of 50 (about one query per 50 users per run) with `type = Drake-Class Carrier`.
 - Risks: anyone can register arbitrary valid-format IDs (they cost Spansh batch capacity and D1 writes, but not per-IP data). Mitigations: strict format validation, 23 h write throttle, 2,000-ID dispatch limit. A rate limit or Turnstile check can be added if abused.
+
+## 11. Spike: carrier traffic around a station, and supply depletion estimates
+
+**Status: both recommendations are now implemented** (`pipeline/build-data.mjs` writes `traffic.json` and `supply.json`; `src/lib/insights.ts` and `src/components/Insights.tsx` show the hints). Measured on a full pipeline run on Actions: traffic covered 895 systems (276 with carriers) in about 2.5 minutes, so it is rebuilt at most hourly; `supply.json` held 1,433 series in about 100 KB (27 KB gzipped) after the first run and will grow as samples accumulate (capped at 48 samples and 3,000 series). The body warning starts at 12 carriers, "may be full" at 15, and the body limit is 16. Only buy-station supply is tracked (not sell demand).
+
+Round 1 was written without network access. Round 2 ran on GitHub Actions (a throwaway workflow and script, removed again; see this branch's history, run 53221348248 on 2027-01-02); the findings below marked **confirmed** come from that run. Nothing in the app was changed for the spike itself.
+
+### 11.1 Warn when the station's orbital body is busy with carriers
+
+**Goal:** when a trade's buy or sell station orbits a body that already has many fleet carriers parked around it, show a warning.
+
+**Confirmed results**
+
+| Question | Result |
+|---|---|
+| Does a Spansh carrier record (`stations/search`) carry the orbited body? | **No.** Its fields are `name, type, system_name, system_id64, distance_to_arrival, services, market…, visits_6h/12h/24h/7d/30d/all_time, carrier_docking_access, carrier_name`. No body field. |
+| Does the Spansh per-system dump (`/api/dump/{id64}`, about 1 MB for one system; `/api/system/{id64}`, about 16 KB) link a carrier to a body? | **No.** Stations appear in `bodies[].stations` for orbital/surface stations, but the carrier showed up only in the top-level `stations` list, never under a body. |
+| Does EDSM `stations?systemName=` list carriers? | **No.** 0 carriers of 22 stations in the test system. It does return `body {id, name}` for normal stations. |
+| EDSM `traffic?systemName=` | Works, but gives per-system ship counts only (total/week/day, by ship type), and one call took 17 s. Not carrier-specific. |
+| Spansh `visits_*` | Present on carriers **and** stations (6 h to all time). This is a direct per-station traffic number, no extra call needed. |
+| What position data does a carrier have? | Only `system_name` and `distance_to_arrival` (ls from the arrival star). Carriers sit at arbitrary distances (0 to 32,000 ls in the sample). |
+
+So carrier body location can't be had from Spansh or EDSM. Only the journal `CarrierJump` event (via EDDN, which needs a permanently running listener) carries `Body`/`BodyID`. Traffic tracking would therefore be a separate service; this spike rules it out for the current hosting.
+
+**Proposed alternative (no new infrastructure):** use `distance_to_arrival` as a proxy for "same body neighbourhood".
+
+1. For each system that hosts a station shown in the trades list, one Spansh query: carriers in that system (`type: Drake-Class Carrier` plus `system_name`; confirmed that this filter works and returned 5 results in under a second).
+2. Count carriers whose `distance_to_arrival` is within a tolerance of the station's (say ±5 ls; tunable) and whose `updated_at`/`market_updated_at` is recent. Many carriers are stale, so filter on age or they inflate the count.
+3. Publish `traffic.json` (`{ "system/station": { carriers, visits24h } }`) and warn above a threshold. The threshold must be tuned in play. Instance limits of around 32 players suggest 10+ "busy", 20+ "very busy".
+4. Word the warning as "N carriers nearby", not "this body is busy". Two bodies at a similar distance from the star would be confused, but the error is on the cautious side.
+
+**Recommendation:** worth a small implementation (about 1 query per shown system per run, about 30 queries). Use `visits_24h` on the station itself as a second signal. Drop EDDN and EDSM traffic.
+
+### 11.2 Rolling window of supply for depletion-time estimates
+
+**Goal:** for a buy station, estimate when the supply of a commodity runs out from how fast it has been falling.
+
+**Proposed design**
+
+1. `supply.json`: per `system/station|commodity`, a list of `[updatedAtHours, supply]` samples, **one per distinct `market_updated_at`** (not one per run, or the flat stretches between player uploads would look like zero depletion). Keep the last 48 samples or 72 h. The pipeline already fetches the previous `stats.json` from Pages and republishes it; use the same pattern.
+2. Estimate in the client: least-squares slope over the window; if negative, `hoursLeft = supply / -slope`. Require at least 3 samples over at least 2 h; show sample count as a confidence hint. Reset the window at the latest upward jump in supply.
+3. Show it on active-trade buy legs and beside the existing supply warnings.
+
+**Budget at deployment scale**
+
+| Resource | Cost | Limit | Verdict |
+|---|---|---|---|
+| Spansh requests | **0 extra**: the samples come from markets the pipeline already fetches | none observed; about 1 to 2 s per query | fine |
+| Pipeline time | reading and writing one extra JSON file, milliseconds | GitHub Actions is unlimited minutes on public repos | fine |
+| Series tracked, narrow (active-trade buy stations plus the top routes) | about 60 series × 48 samples × about 10 B ≈ 30 KB raw | n/a | fine |
+| Series tracked, wide (every watchlist station: up to 40 commodities × 10 per list × 2 sides = 800) | ≈ 400 KB raw, roughly 100 to 150 KB gzipped (timestamps compress well) | Pages serves static files free and unlimited; 20,000 files per deployment, this adds 1 | fine, but it makes the phone download heavier |
+| Client download | fetched once per session or refresh like the other files | mobile data | use the narrow set, or split per commodity and lazy-load |
+| Deploys | unchanged: 96 per day (every 15 min) | see the Pages build-count note in the README | unchanged |
+
+**Caveats**
+
+* Samples are irregular: EDDN updates only arrive when a player opens the market, so updates can be hours apart. Popular stations give good data; quiet ones won't, and the UI should show nothing rather than guess.
+* Supply also recovers. Reset the window on an upward jump.
+* Our own loading lowers supply at the buy station, so the estimate is circular for our own trade. Exclude our loaded tonnage where carrier progress is known.
+* State lives in the published file: if a deploy fails or a run overlaps, a window can be lost. Acceptable (it rebuilds in a few hours).
+
+**Recommendation:** feasible within free-tier budgets, with no additional API load. Start with the narrow series set.

@@ -3,7 +3,7 @@ import type { Range } from '../lib/stats';
 import { mil, num } from '../lib/format';
 import type { Trade } from '../lib/types';
 
-const ROLES = [['loader', 'Loader', '#38bdf8'], ['carrier', 'Carrier', '#ff7100'], ['unloader', 'Unloader', '#4ade80']] as const;
+const ROLES = [['loader', 'Loader', 'var(--buy)'], ['carrier', 'Carrier', 'var(--acc)'], ['unloader', 'Unloader', 'var(--good)']] as const;
 const pct = (value: number, total: number) => (total > 0 ? (Math.max(0, value) / total) * 100 : 0);
 const hours = (h: number | null) => (h == null ? '–' : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} d`);
 const date = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });

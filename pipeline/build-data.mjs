@@ -2,6 +2,7 @@
 // Runs on GitHub Actions (Spansh has no CORS headers, so browsers can't call it directly).
 //
 // Outputs: market.json (trade routes), watch.json (watchlist), carriers.json (progress of active trades),
+// traffic.json (carriers near each station's system), supply.json (rolling supply samples),
 // plus shortlist.json / stats.json which only this script reads back (from the published site).
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -247,13 +248,103 @@ console.log('Wrote market.json');
 // Everything below is optional: a failure must not block the main refresh, so keep the published copy instead.
 async function optional(name, build) {
   try {
-    out(name, await build());
+    const data = await build();
+    out(name, data);
     console.log(`Wrote ${name}.json`);
+    return data;
   } catch (e) {
     console.warn(`${name} failed (${e.message}); keeping the previous copy if any`);
     const prev = await previous(name);
     if (prev) out(name, prev);
+    return prev;
   }
 }
+
+// ---------- traffic: carriers near each station's system ----------
+// Spansh gives no body for carriers, only system and distance to the arrival star. The app counts carriers at a similar
+// distance to a station as "probably the same body". Carriers move rarely, so this is rebuilt about hourly.
+
+const TRAFFIC_MAX_AGE_MIN = 55;
+const TRAFFIC_BATCH = 10; // systems per query
+const TRAFFIC_PAGE = 500;
+const TRAFFIC_MAX_PAGES = 4;
+const CARRIER_MAX_AGE_DAYS = 14; // older carriers are probably gone
+
+function stationSystems(...datasets) {
+  const systems = new Set();
+  const add = (s) => s?.system && systems.add(s.system);
+  for (const d of datasets) {
+    for (const entry of Object.values(d?.commodities ?? {})) {
+      for (const side of ['buy', 'sell']) (Array.isArray(entry[side]) ? entry[side] : entry[side]?.stations ?? []).forEach(add);
+    }
+  }
+  return [...systems].sort();
+}
+
+async function buildTraffic(market, watch) {
+  const prev = await previous('traffic');
+  if (prev && (Date.now() - Date.parse(prev.generatedAt)) / 6e4 < TRAFFIC_MAX_AGE_MIN) {
+    console.log('Reusing traffic.json');
+    return prev;
+  }
+  const systems = stationSystems(market, watch);
+  const since = Date.now() - CARRIER_MAX_AGE_DAYS * 864e5;
+  const result = {};
+  for (let i = 0; i < systems.length; i += TRAFFIC_BATCH) {
+    const batch = systems.slice(i, i + TRAFFIC_BATCH);
+    for (let page = 0; page < TRAFFIC_MAX_PAGES; page++) {
+      const rows = await post({ reference_system: 'Sol', filters: { type: { value: ['Drake-Class Carrier'] }, system_name: { value: batch } }, size: TRAFFIC_PAGE, page });
+      for (const r of rows) {
+        const seen = Math.max(Date.parse(r.updated_at ?? 0) || 0, Date.parse(r.market_updated_at ?? 0) || 0);
+        if (seen >= since && r.distance_to_arrival != null) (result[r.system_name] ??= []).push(Math.round(r.distance_to_arrival));
+      }
+      if (rows.length < TRAFFIC_PAGE) break;
+    }
+  }
+  for (const list of Object.values(result)) list.sort((a, b) => a - b);
+  console.log(`Traffic: ${systems.length} systems, ${Object.keys(result).length} with carriers`);
+  return { generatedAt: new Date().toISOString(), systems: result };
+}
+
+// ---------- supply: rolling samples for depletion estimates ----------
+// One [minutes, tonnes] sample per distinct market update (not per run), so the flat stretches between player uploads
+// don't look like zero depletion. Only buy stations are tracked (supply).
+
+const SUPPLY_WINDOW_H = 72;
+const SUPPLY_MAX_SAMPLES = 48;
+const SUPPLY_MAX_SERIES = 3000;
+
+function updateSupply(prev, market, watch) {
+  const now = Date.now();
+  const cutoff = Math.floor(now / 6e4) - SUPPLY_WINDOW_H * 60;
+  const series = {};
+  for (const [k, v] of Object.entries(prev?.series ?? {})) {
+    const kept = v.filter(([m]) => m >= cutoff);
+    if (kept.length) series[k] = kept;
+  }
+  for (const [commodity, entry] of [...Object.entries(market?.commodities ?? {}), ...Object.entries(watch?.commodities ?? {})]) {
+    for (const st of Array.isArray(entry.buy) ? entry.buy : entry.buy?.stations ?? []) {
+      const minutes = Math.floor(Date.parse(st.updated) / 6e4);
+      if (!Number.isFinite(minutes) || minutes < cutoff) continue;
+      const list = (series[`${st.system}|${st.name}|${commodity}`] ??= []);
+      const last = list[list.length - 1];
+      if (last && minutes <= last[0]) continue;
+      list.push([minutes, st.supply]);
+      if (list.length > SUPPLY_MAX_SAMPLES) list.shift();
+    }
+  }
+  const keys = Object.keys(series);
+  if (keys.length > SUPPLY_MAX_SERIES) {
+    keys.sort((a, b) => series[b].at(-1)[0] - series[a].at(-1)[0]);
+    for (const k of keys.slice(SUPPLY_MAX_SERIES)) delete series[k];
+  }
+  console.log(`Supply: ${Object.keys(series).length} series`);
+  return { generatedAt: new Date().toISOString(), series };
+}
+
 await optional('carriers', buildCarriers);
-await optional('watch', () => buildWatch(watchCandidates(stats, shortlist)));
+const watch = await optional('watch', () => buildWatch(watchCandidates(stats, shortlist)));
+const marketData = { commodities };
+await optional('traffic', () => buildTraffic(marketData, watch));
+const prevSupply = await previous('supply');
+await optional('supply', async () => updateSupply(prevSupply, marketData, watch));
